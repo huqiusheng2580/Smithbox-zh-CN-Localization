@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+.env
+*.key
+secrets.json
+
+# 语言包与产物：不进 Git，走 Releases 分发
+Assets/
+dist/
+
+# 本地参考数据与备份
+legacy/
+reports/
+migration-backups/
+
+# work 下只保留官方对照表
+/work/*
+!/work/main/
+/work/main/*
+!/work/main/official_tm.json
