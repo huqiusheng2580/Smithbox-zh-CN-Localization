@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Smithbox Localization Tool</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">S</div>
+      <div class="brand-text">
+        <strong>Smithbox</strong>
+        <small data-i18n="brand.subtitle">多语言本地化</small>
+      </div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item is-active" data-page="overview"><span data-i18n="nav.overview">概览</span><em>01</em></button>
+      <button class="nav-item" data-page="version"><span data-i18n="nav.version">版本校验</span><em>02</em></button>
+      <button class="nav-item" data-page="export"><span data-i18n="nav.export">导出对照</span><em>03</em></button>
+      <button class="nav-item" data-page="translate"><span data-i18n="nav.translate">模型翻译</span><em>04</em></button>
+      <button class="nav-item" data-page="package"><span data-i18n="nav.package">打包发布</span><em>05</em></button>
+      <button class="nav-item" data-page="settings"><span data-i18n="nav.settings">设置</span><em>06</em></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="foot-row"><span data-i18n="sidebar.baseline">英文基线</span><b id="foot-baseline">--</b></div>
+      <div class="foot-row"><span data-i18n="sidebar.memory">翻译记忆</span><b id="foot-memory">0</b></div>
+      <div class="foot-row"><span data-i18n="sidebar.install">安装目录</span><b id="foot-install" class="ellipsis">--</b></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="titles">
+        <h1 id="page-title" data-i18n="page.overview.title">概览</h1>
+        <p id="page-sub" data-i18n="page.overview.sub">四类资源的中英对照与覆盖率</p>
+      </div>
+      <div class="topbar-right">
+        <span id="task-pill" class="pill pill-idle" data-i18n="task.idle">空闲</span>
+        <button class="btn btn-ghost" id="btn-refresh" data-i18n="btn.refresh">刷新状态</button>
+      </div>
+    </header>
+
+    <div class="scroller">
+      <!-- 概览 -->
+      <section class="page is-active" id="page-overview">
+        <div class="stat-grid" id="stat-grid"></div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="overview.quickActions">快捷操作</h2>
+            <p data-i18n="overview.quickHint">第一次使用建议依次执行：记录基线 → 校验变化 → 导出待译 → 翻译回填 → 打包</p>
+          </div>
+          <div class="panel-body row-wrap">
+            <button class="btn" data-jump="version" data-i18n="overview.version">版本校验</button>
+            <button class="btn" data-jump="export" data-i18n="overview.export">导出对照表</button>
+            <button class="btn" data-jump="translate" data-i18n="overview.translate">开始翻译</button>
+            <button class="btn" data-jump="package" data-i18n="overview.package">打包语言包</button>
+          </div>
+        </div>
+        <div class="panel" id="overview-detail">
+          <div class="panel-head"><h2 data-i18n="overview.detail">资源明细</h2><p data-i18n="overview.detailHint">按文件排序，点击分类可切换视图</p></div>
+          <div class="panel-body" id="file-table"><p class="muted" data-i18n="overview.loading">正在读取…</p></div>
+        </div>
+      </section>
+
+      <!-- 版本校验 -->
+      <section class="page" id="page-version">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="version.panelTitle">新版本差异检测</h2>
+            <p data-i18n="version.panelDesc">基线只记录英文原文指纹；Smithbox 升级后重新扫描安装目录，就能列出新增、改动和删除的条目。</p>
+          </div>
+          <div class="panel-body row-wrap">
+            <button class="btn" id="btn-baseline" data-i18n="version.record">记录当前版本</button>
+            <button class="btn btn-primary" id="btn-check" data-i18n="version.check">校验变化</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="version.result">校验结果</h2><p id="check-hint" data-i18n="version.notRun">尚未执行</p></div>
+          <div class="panel-body" id="check-result"><p class="muted" data-i18n="version.hint">点击「校验变化」开始。</p></div>
+        </div>
+      </section>
+
+      <!-- 导出 -->
+      <section class="page" id="page-export">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="export.panelTitle">导出中英对照</h2>
+            <p data-i18n="export.panelDesc">输出 XLSX 与 JSON，可直接在表格里修改「中文」列后回填。</p>
+          </div>
+          <div class="panel-body">
+            <div class="field-group" id="export-cats"></div>
+            <div class="row-wrap" style="margin-top:14px">
+              <label class="switch">
+                <input type="checkbox" id="export-only-missing" />
+                <span data-i18n="export.onlyMissing">只导出待翻译条目</span>
+              </label>
+              <button class="btn btn-primary" id="btn-export" data-i18n="export.run">导出</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="export.result">导出结果</h2><p data-i18n="export.resultHint">文件保存在 reports/exports</p></div>
+          <div class="panel-body" id="export-result"><p class="muted" data-i18n="export.noResult">尚无导出记录。</p></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="export.importTitle">回填工作簿</h2><p data-i18n="export.importDesc">把改好的 XLSX 写回 Assets，写入前自动备份</p></div>
+          <div class="panel-body row-wrap">
+            <select id="import-category" class="select"></select>
+            <input id="import-path" class="input grow" data-i18n-placeholder="export.pickFile" placeholder="选择 xlsx 文件" readonly />
+            <button class="btn" id="btn-pick-xlsx" data-i18n="export.pickFile">选择文件</button>
+            <button class="btn btn-primary" id="btn-import" data-i18n="export.import">回填</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 翻译 -->
+      <section class="page" id="page-translate">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="translate.panelTitle">本地模型翻译</h2>
+            <p data-i18n="translate.panelDesc">按分类去重后逐条请求 LM Studio；译文写入翻译记忆，重开会话可直接续跑。</p>
+          </div>
+          <div class="panel-body">
+            <div class="field-group" id="translate-cats"></div>
+            <div class="row-wrap" style="margin-top:14px">
+              <label class="field"><span data-i18n="translate.limit">每类上限</span><input id="translate-limit" class="input" type="number" min="1" data-i18n-placeholder="translate.unlimited" placeholder="不限" /></label>
+              <button class="btn btn-primary" id="btn-translate" data-i18n="translate.start">开始翻译</button>
+              <button class="btn btn-danger" id="btn-stop" data-i18n="translate.stop">停止</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="translate.running">运行情况</h2><p id="translate-hint" data-i18n="translate.waiting">等待开始</p></div>
+          <div class="panel-body" id="translate-result"><p class="muted" data-i18n="translate.noResult">尚未运行。</p></div>
+        </div>
+      </section>
+
+      <!-- 打包 -->
+      <section class="page" id="page-package">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="package.panelTitle">打包语言包</h2>
+            <p data-i18n="package.panelDesc">复制 Assets 到临时目录后清洗：中文侧多出、英文侧不存在的行名称等 mod 词条会被剔除，再压缩成 zip。</p>
+          </div>
+          <div class="panel-body row-wrap">
+            <label class="field"><span data-i18n="package.version">版本号</span><input id="package-version" class="input" placeholder="3.0.0" /></label>
+            <button class="btn btn-primary" id="btn-package" data-i18n="package.run">打包</button>
+            <button class="btn" id="btn-deploy" data-i18n="package.deploy">部署到安装目录</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="package.result">打包结果</h2><p id="package-hint" data-i18n="package.notRun">尚未打包</p></div>
+          <div class="panel-body" id="package-result"><p class="muted" data-i18n="package.noResult">尚无产物。</p></div>
+        </div>
+      </section>
+
+      <!-- 设置 -->
+      <section class="page" id="page-settings">
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="settings.paths">路径</h2><p data-i18n="settings.pathsDesc">中文资源写在工作副本，英文原文从安装目录读取</p></div>
+          <div class="panel-body">
+            <label class="field field-full"><span data-i18n="settings.install">Smithbox 安装目录</span>
+              <div class="row-wrap">
+                <input id="cfg-install" class="input grow" />
+                <button class="btn" id="btn-pick-install" data-i18n="settings.pick">选择</button>
+              </div>
+            </label>
+            <p class="muted" id="cfg-paths"></p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="settings.translation">翻译目标</h2><p data-i18n="settings.translationDesc">决定资源目录、枚举节点、翻译记忆、模型提示词和发布注册项</p></div>
+          <div class="panel-body">
+            <label class="field"><span data-i18n="settings.targetLanguage">目标语言</span><select id="cfg-target-language" class="select"></select></label>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="settings.model">本地模型</h2><p data-i18n="settings.modelDesc">LM Studio 默认监听 127.0.0.1:1234，API Key 从 .env 或环境变量读取</p></div>
+          <div class="panel-body">
+            <div class="row-wrap">
+              <label class="field"><span data-i18n="settings.baseUrl">服务地址</span><input id="cfg-base-url" class="input" /></label>
+              <label class="field"><span data-i18n="settings.modelName">模型</span><input id="cfg-model" class="input" /></label>
+              <label class="field"><span data-i18n="settings.timeout">超时（秒）</span><input id="cfg-timeout" class="input" type="number" min="5" /></label>
+              <label class="field"><span data-i18n="settings.chunk">分片长度</span><input id="cfg-chunk" class="input" type="number" min="100" /></label>
+              <label class="field"><span data-i18n="settings.language">界面语言</span>
+                <select id="cfg-language" class="select">
+                  <option value="zh-CN">简体中文</option>
+                  <option value="en-US">English</option>
+                </select>
+              </label>
+            </div>
+            <div class="row-wrap" style="margin-top:14px">
+              <button class="btn btn-primary" id="btn-save-config" data-i18n="settings.save">保存设置</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="console" id="console">
+      <div class="console-head">
+        <span id="console-title" data-i18n="console.title">任务控制台</span>
+        <div class="console-actions">
+          <span id="console-count" class="muted"></span>
+          <button class="btn btn-mini" id="console-toggle" data-i18n="console.collapse">收起</button>
+        </div>
+      </div>
+      <div class="console-body" id="console-log"></div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

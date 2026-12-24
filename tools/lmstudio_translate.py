@@ -16,6 +16,9 @@ from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+# 提示词与校验规则统一由 smithbox_l10n.llm 提供，避免两处副本走样。
+from smithbox_l10n.llm import FEWSHOT, SYSTEM_PROMPT  # noqa: E402
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SCRIPT_DIR.parent
 TEMP_DIR = Path(os.environ.get("TEMP", str(SCRIPT_DIR)))
@@ -27,32 +30,6 @@ PRINTF = re.compile(r"%(?:\d+\$)?[+-]?\d*(?:\.\d+)?[diufoxXeEfFgGsp%]")
 CJK = re.compile(r"[\u3400-\u9fff]")
 NUMBER_PREFIX = re.compile(r"^(\s*[+-]?\d+(?:\.\d+)?\s*:?)")
 TARGET_NUMBER_PREFIX = re.compile(r"^(\s*[+-]?\d+(?:\.\d+)?\s*[:：]?)")
-
-SYSTEM_PROMPT = (
-    "你是 Smithbox 与《艾尔登法环》参数编辑器的专业英译简中翻译器。"
-    "只输出简体中文译文，不输出解释、引号或 Markdown。"
-    "完整保留 {0} 等占位符、printf 标记、数字、ID、字段标识符及 SpEffect、HP、FP、FLVER、BLAS 等技术词。"
-    "固定术语：Retail 指游戏原版，必须译为“原版”，禁止译为“零售”“零售价”或“原版价格”；"
-    "Padding=填充；Unknown=未知；Unused=未使用；viewport=视口；map=地图；project=项目；"
-    "collision=碰撞；Lever=拉杆；Examine=调查。不要增删技术含义。"
-    "官方译名对照：Scadutree=幽影树，Blessing=庇佑，Perfume Bottle=调香瓶，"
-    "Great Katana=大刀，Twinblade=双头剑，Greataxe=巨斧，Hammer=石槌，Heavy Spear=厚重矛，"
-    "Scythe=大镰刀，Lantern=携带照明灯，Memory of Grace=赐福记忆，Golden Seed=黄金种子，"
-    "Sacred Tear=圣杯露滴，Memory Stone=记忆石，Talisman=护符，Perfume=香水。"
-    "方括号里的敌人、Boss、装备或地名必须翻译并保留方括号，例如 [Crab]=[螃蟹]；"
-    "名称末尾单独出现的 -、... 等符号原样保留。"
-)
-FEWSHOT = [
-    {"role": "user", "content": "Appears unused by the game. Retail: 0."},
-    {"role": "assistant", "content": "游戏中似乎未使用。原版：0。"},
-    {"role": "user", "content": "[Dragonlord Placidusax]"},
-    {"role": "assistant", "content": "[龙王普拉顿桑克斯]"},
-    {"role": "user", "content": "[Godskin Apostle]"},
-    {"role": "assistant", "content": "[神皮使徒]"},
-    {"role": "user", "content": "Cipher Pata -"},
-    {"role": "assistant", "content": "密码帕塔 -"},
-]
-
 
 class FatalError(RuntimeError):
     pass

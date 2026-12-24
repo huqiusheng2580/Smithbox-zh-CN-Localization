@@ -6,6 +6,9 @@ __pycache__/
 *.key
 secrets.json
 
+# 本地工具配置（安装目录、模型参数）
+.l10n.json
+
 # 语言包与产物：不进 Git，走 Releases 分发
 Assets/
 dist/
