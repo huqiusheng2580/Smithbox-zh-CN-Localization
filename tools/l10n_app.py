@@ -237,11 +237,13 @@ class Api(object):
         return self._start("打包语言包", job)
 
     def deploy(self):
-        roots, _ = self._roots()
+        roots, cfg = self._roots()
+        project_root = (cfg.get("project_root") or "").strip()
 
         def job(ctx):
             return package.deploy(roots, on_progress=lambda text, current=0, total=0:
-                                  ctx.progress(text, current, total))
+                                  ctx.progress(text, current, total),
+                                  project_root=project_root)
 
         return self._start("部署到安装目录", job)
 

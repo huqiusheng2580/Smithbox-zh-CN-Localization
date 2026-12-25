@@ -7,7 +7,7 @@
   python tools/l10n_cli.py export --category ui --todo
   python tools/l10n_cli.py translate --category ui --limit 100
   python tools/l10n_cli.py apply --category ui --xlsx reports/exports/xxx.xlsx
-  python tools/l10n_cli.py package --version 1.0.0
+  python tools/l10n_cli.py package
   python tools/l10n_cli.py alias-status --file Characters
   python tools/l10n_cli.py alias-translate --file Characters --file MapNames
 """
@@ -149,8 +149,9 @@ def cmd_apply(args):
 
 
 def cmd_package(args):
-    roots, _ = build_roots(args)
-    result = package.build(roots, version=args.version,
+    roots, cfg = build_roots(args)
+    version = (args.version or cfg.get("package_version") or "3.0.0").strip()
+    result = package.build(roots, version=version,
                            on_progress=lambda text: print("· " + text))
     print("语言包：%s" % result["zip"])
     print("文件数：%d，体积：%.2f MB" % (result["files"], result["size_mb"]))
@@ -170,9 +171,16 @@ def cmd_package(args):
 
 
 def cmd_deploy(args):
-    roots, _ = build_roots(args)
-    result = package.deploy(roots, on_progress=lambda text, c=0, t=0: print("· " + text))
+    roots, cfg = build_roots(args)
+    project_root = (getattr(args, "project_root", None) or cfg.get("project_root") or "").strip()
+    result = package.deploy(roots, on_progress=lambda text, c=0, t=0: print("· " + text),
+                            project_root=project_root)
     print("已复制 %d 个文件到 %s" % (result["copied"], result["target"]))
+    if result["project"]:
+        print("项目级别名：%d 个 → %s" % (result["project"]["files"],
+                                          result["project"]["target"]))
+    elif result["alias_files"]:
+        print("项目级别名未部署：配置 project_root（项目文件夹）后会写入 .smithbox/Assets/Aliases")
     return 0
 
 
@@ -298,7 +306,10 @@ def main(argv=None):
     package_cmd.add_argument("--version", default=None)
     package_cmd.set_defaults(func=cmd_package)
 
-    subparsers.add_parser("deploy", help="把工作副本覆盖到安装目录").set_defaults(func=cmd_deploy)
+    deploy_cmd = subparsers.add_parser("deploy", help="把工作副本覆盖到安装目录")
+    deploy_cmd.add_argument("--project-root", default=None,
+                            help="Smithbox 项目文件夹（含 project.json）；项目级别名写入其中的 .smithbox/Assets/Aliases")
+    deploy_cmd.set_defaults(func=cmd_deploy)
 
     alias_status = subparsers.add_parser("alias-status", help="查看项目级别名翻译进度")
     alias_status.add_argument("--file", action="append", choices=list(aliases.FILES),

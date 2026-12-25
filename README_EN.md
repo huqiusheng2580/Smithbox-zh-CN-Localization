@@ -74,7 +74,7 @@ python tools/l10n_cli.py package --version 3.0.0   # build both packs (Assets + 
 python tools/l10n_cli.py deploy                    # copy to install directory
 ```
 
-`package` writes two archives: `Smithbox-3.0.0-zh-CN-Assets.zip` (official multilanguage resources and language registrations) and `Smithbox-3.0.0-zh-CN-Project.zip` (project-level `Aliases/ER` and `PARAM/ER/Graph Annotations` only). Both are listed in `dist/SHA256SUMS.txt`; install the Project pack only if you want Chinese aliases.
+`package` writes two archives: `Smithbox-3.0.0-zh-CN-Assets.zip` (official multilanguage resources and language registrations, extract into the install folder) and `Smithbox-3.0.0-zh-CN-Project.zip` (project-level aliases at `.smithbox/Assets/Aliases`, extract into the Smithbox project folder). Both are listed in `dist/SHA256SUMS.txt`; install the Project pack only if you want Chinese aliases.
 
 ---
 

@@ -125,8 +125,8 @@ python tools/l10n_cli.py status   # 等价的命令行入口
 python tools/l10n_cli.py package --version 3.0.0
 
 # 2. 发布到 GitHub Releases（需先 gh auth login）
-gh release create v1.1.0 dist\Smithbox-3.0.0-zh-CN-Assets.zip dist\Smithbox-3.0.0-zh-CN-Project.zip `
-  --title "v1.1.0 简体中文语言包" --notes-file docs\release-v1.1.0.md
+gh release create v3.0.0 dist\Smithbox-3.0.0-zh-CN-Assets.zip dist\Smithbox-3.0.0-zh-CN-Project.zip `
+  --title "v3.0.0 简体中文语言包" --notes-file docs\release-3.0.0.md
 ```
 
 产物：
@@ -134,10 +134,10 @@ gh release create v1.1.0 dist\Smithbox-3.0.0-zh-CN-Assets.zip dist\Smithbox-3.0.
 | 文件 | 内容 | 用途 |
 |---|---|---|
 | `dist/Smithbox-3.0.0-zh-CN-Assets.zip` | 九类官方原生多语言资源 + 语言注册 | 覆盖安装目录，进通用语言包 |
-| `dist/Smithbox-3.0.0-zh-CN-Project.zip` | `Aliases/ER`、`PARAM/ER/Graph Annotations` | 项目级覆盖，只有想用中文别名时才装 |
+| `dist/Smithbox-3.0.0-zh-CN-Project.zip` | `.smithbox/Assets/Aliases`（项目文件夹） | 项目级覆盖：解压到 Smithbox 项目目录，只有想用中文别名时才装 |
 | `dist/SHA256SUMS.txt` | 两个包的 SHA256 | 校验 |
 
-两个 zip 顶层都是 `Assets/`。清洗报告保存在 `work/package/<时间戳>/excluded.json`，项目级清单见同目录 `policy.json` 的 `project_allowed`。
+通用包顶层为 `Assets/`，解压到**安装目录**；项目级包顶层为 `.smithbox/`，解压到**项目文件夹**（含 `project.json` 的那一层）。清洗报告保存在 `work/package/<时间戳>/excluded.json`，项目级清单见同目录 `policy.json` 的 `project_allowed`。
 
 ## 翻译策略
 

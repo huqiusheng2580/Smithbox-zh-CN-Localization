@@ -519,6 +519,7 @@
   function fillSettings() {
     const cfg = state.config || {};
     $("cfg-install").value = cfg.install_root || "";
+    $("cfg-project").value = cfg.project_root || "";
     $("cfg-base-url").value = cfg.base_url || "";
     $("cfg-model").value = cfg.model || "";
     $("cfg-timeout").value = cfg.timeout || 90;
@@ -623,6 +624,12 @@
       });
     });
 
+    $("btn-pick-project").addEventListener("click", function () {
+      call("pick_folder").then(function (result) {
+        if (result && result.path) $("cfg-project").value = result.path;
+      });
+    });
+
     $("cfg-language").addEventListener("change", function () {
       const lang = $("cfg-language").value;
       window.I18N.setLang(lang);
@@ -634,6 +641,7 @@
     $("btn-save-config").addEventListener("click", function () {
       const patch = {
         install_root: $("cfg-install").value.trim(),
+        project_root: $("cfg-project").value.trim(),
         base_url: $("cfg-base-url").value.trim(),
         model: $("cfg-model").value.trim(),
         timeout: parseInt($("cfg-timeout").value, 10) || 90,

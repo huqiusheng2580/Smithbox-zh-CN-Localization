@@ -3,8 +3,9 @@
 一次打包产出两个包：
 
   * 通用语言包 ``Smithbox-<版本>-<语言>-Assets.zip``：只含 ``OFFICIAL_MULTILANG`` 资源；
-  * 项目级翻译包 ``Smithbox-<版本>-<语言>-Project.zip``：只含 ``PROJECT_ONLY`` 资源
-    （``Aliases``、``PARAM/ER/Graph Annotations``），供本机覆盖，不混入通用包。
+  * 项目级翻译包 ``Smithbox-<版本>-<语言>-Project.zip``：只含项目级别名，
+    包内为 ``.smithbox/Assets/Aliases/*.json``（Smithbox 从项目文件夹读取的真实路径），
+    解压到项目根生效，不混入通用包。
 
 打包规则：
   * 中文侧存在、英文侧不存在的条目 / 字段 / 选项 / 行 ID 一律剔除；
@@ -19,6 +20,7 @@ import hashlib
 import shutil
 import zipfile
 from datetime import datetime
+from pathlib import Path
 
 from . import jsonio, model, scan
 
@@ -125,7 +127,7 @@ def release_resources(roots):
 
 
 def project_resources(roots):
-    """返回项目级包应包含的相对路径（Aliases、Graph Annotations 等）。"""
+    """返回项目级包内的相对路径（以项目根为基准）。"""
     return model.project_paths(roots.language)
 
 
@@ -173,13 +175,10 @@ def _archive_violations(names, roots):
 
 def _project_violations(names, roots):
     """项目级包只允许出现 PROJECT_ONLY 清单内的文件。"""
-    prefixes = ["Assets/" + path.rstrip("/") for path in project_resources(roots)]
+    prefixes = [path.strip("/") for path in project_resources(roots)]
     violations = []
     for name in names:
-        entry = name.replace("\\", "/")
-        if not entry.startswith("Assets/"):
-            violations.append({"path": entry, "reason": "不在 Assets/ 下"})
-            continue
+        entry = name.replace("\\", "/").strip("/")
         if not any(entry == prefix or entry.startswith(prefix + "/") for prefix in prefixes):
             violations.append({"path": entry, "reason": "不在项目级清单内"})
     return violations
@@ -224,23 +223,30 @@ def clean(roots, staging_assets, on_progress=None):
 
 
 def build_project(roots, version=None, work_dir=None, on_progress=None):
-    """单独打包项目级资源（别名、Graph 注解）；没有可打包内容时返回 None。"""
+    """单独打包项目级别名。
+
+    Smithbox 的项目级覆盖放在 ``<项目>/.smithbox/Assets/Aliases/*.json``（不带 ``ER``
+    子目录），因此包内结构是 ``.smithbox/Assets/Aliases``，解压到项目文件夹即可生效。
+    """
     version = version or "dev"
+    source_dir = roots.assets / "Aliases" / "ER"
+    files = sorted(source_dir.glob("*.json")) if source_dir.exists() else []
+    if not files:
+        if on_progress:
+            on_progress("没有项目级别名，跳过项目级翻译包")
+        return None
     if work_dir is None:
         work_dir = roots.work / "package" / datetime.now().strftime("%Y%m%d-%H%M%S")
-    staging = work_dir / "Project" / "Assets"
+    staging = work_dir / "Project"
     if staging.exists():
         shutil.rmtree(str(staging))
-    staging.mkdir(parents=True, exist_ok=True)
+    target_dir = staging / ".smithbox" / "Assets" / "Aliases"
+    target_dir.mkdir(parents=True, exist_ok=True)
 
     if on_progress:
-        on_progress("按资源策略复制项目级资源")
-    copied = _copy_paths(roots, staging, project_resources(roots), on_progress,
-                         label="项目级资源")
-    if not copied:
-        if on_progress:
-            on_progress("没有项目级资源，跳过项目级翻译包")
-        return None
+        on_progress("复制项目级别名 %d 个" % len(files))
+    for path in files:
+        shutil.copy2(str(path), str(target_dir / path.name))
 
     roots.dist.mkdir(parents=True, exist_ok=True)
     zip_path = roots.dist / ("Smithbox-%s-%s-Project.zip" % (version, roots.language["code"]))
@@ -251,7 +257,7 @@ def build_project(roots, version=None, work_dir=None, on_progress=None):
     with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in sorted(staging.rglob("*")):
             if path.is_file():
-                archive.write(str(path), str(path.relative_to(staging.parent)))
+                archive.write(str(path), str(path.relative_to(staging)))
 
     with zipfile.ZipFile(str(zip_path)) as archive:
         names = archive.namelist()
@@ -267,7 +273,9 @@ def build_project(roots, version=None, work_dir=None, on_progress=None):
         "sha256": _sha256(zip_path),
         "files": len(names),
         "size_mb": round(zip_path.stat().st_size / 1024.0 / 1024.0, 2),
-        "copied": copied,
+        "entries": names,
+        "root": "项目目录",
+        "inner": ".smithbox/Assets/Aliases",
         "staging": str(staging),
         "policy": {"allowed": project_resources(roots), "verified": True},
     }
@@ -358,19 +366,37 @@ def build(roots, version=None, on_progress=None):
     }
 
 
-def deploy(roots, on_progress=None):
-    """生成语言注册项，再把工作副本覆盖到安装目录。"""
+def deploy(roots, on_progress=None, project_root=None):
+    """生成语言注册项并覆盖安装目录；项目级别名写入 <项目>/.smithbox/Assets/Aliases。
+
+    ``Aliases`` 属于项目级覆盖，Smithbox 只从项目文件夹读取，因此不再写入安装目录；
+    未配置 ``project_root`` 时跳过，并提示单独解压项目级翻译包。
+    """
     registrations = register_languages(roots, roots.assets)
+    alias_dir = roots.assets / "Aliases" / "ER"
+    alias_files = sorted(alias_dir.glob("*.json")) if alias_dir.exists() else []
     copied = 0
-    total = sum(1 for path in roots.assets.rglob("*") if path.is_file())
-    for index, source in enumerate(sorted(roots.assets.rglob("*")), 1):
-        if not source.is_file():
+    files = [path for path in sorted(roots.assets.rglob("*")) if path.is_file()]
+    total = len(files)
+    for source in files:
+        relative = source.relative_to(roots.assets)
+        if relative.parts and relative.parts[0] == "Aliases":
             continue
-        target = roots.install_assets / source.relative_to(roots.assets)
+        target = roots.install_assets / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(source), str(target))
         copied += 1
         if on_progress and copied % 100 == 0:
             on_progress("部署 %d/%d" % (copied, total), copied, total)
+
+    project = None
+    if project_root and alias_files:
+        target_dir = Path(project_root) / ".smithbox" / "Assets" / "Aliases"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for path in alias_files:
+            shutil.copy2(str(path), str(target_dir / path.name))
+        project = {"target": str(target_dir), "files": len(alias_files)}
+
     return {"copied": copied, "total": total, "target": str(roots.install_assets),
+            "project": project, "alias_files": len(alias_files),
             "registrations": registrations}

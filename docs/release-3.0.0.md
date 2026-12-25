@@ -1,9 +1,9 @@
-# v1.1.0 发布说明
+# v3.0.0 发布说明
 
 发布日期：2026-12-25
 对应程序：Smithbox 3.0.0 / 艾尔登法环（Elden Ring）
-语言包文件：`Smithbox-3.0.0-zh-CN-Assets.zip`（SHA256 `5131c315fbe83159e4c99a1852d13b30cf63c93d59c823bf84e11eae49bc198c`）
-项目级翻译包：`Smithbox-3.0.0-zh-CN-Project.zip`（SHA256 `a55a526dc818a94e3913a11e2a91fcf3ed9db4c1457f135342f2fd2c865f632e`）
+语言包文件：`Smithbox-3.0.0-zh-CN-Assets.zip`（SHA256 `3cf39f8c2040f06468aeefe56ee33914d10bbab2955d172498d6420b17e7fbed`）
+项目级翻译包：`Smithbox-3.0.0-zh-CN-Project.zip`（SHA256 `0936d0b7a24c458563596ef791cbcac16925361b84cb9347c0c23ca16b169ecf`）
 
 ## 新增
 
@@ -12,7 +12,7 @@
 - 新增项目级源别名工作流：Characters、MapNames、EventFlags、Parts 四类，3,434 个位置完成翻译，官方文本直接复用 1,395 条。
 - 语言包自动生成 `GPARAM/Annotation Languages.json` 注册项；TAE 复用 PARAM 注释语言，不生成额外注册文件。
 - 打包流程按 `OFFICIAL_MULTILANG` 白名单复制资源，`PROJECT_ONLY` 与 `BASE_REPLACEMENT_ONLY` 资源一律不进入通用语言包，并增加 ZIP 内容断言。
-- 新增项目级翻译包 `Smithbox-3.0.0-zh-CN-Project.zip`：只含 `Aliases/ER` 与 `PARAM/ER/Graph Annotations`，独立校验、独立哈希，想要中文别名时单独解压覆盖即可。
+- 新增项目级翻译包 `Smithbox-3.0.0-zh-CN-Project.zip`：包内为 `.smithbox/Assets/Aliases/*.json`，对应 Smithbox 从项目文件夹读取别名的真实路径（安装目录才是 `Assets/Aliases/ER`），解压到项目根即可生效，独立校验与哈希。
 
 ## 翻译补齐
 
@@ -49,12 +49,12 @@
 2. 把压缩包中的 `Assets/` 覆盖到 Smithbox 3.0.0 安装目录，选择覆盖同名文件。
 3. 启动 Smithbox，在设置中选择语言 `Chinese`。
 4. 参数注解语言选择 `中文`，GPARAM 注解语言选择 `Chinese`。
-5. 如需中文别名与 Graph 注解，再解压 `Smithbox-3.0.0-zh-CN-Project.zip`，同样覆盖 `Assets/`；不需要可不装。
+5. 如需中文别名，把 `Smithbox-3.0.0-zh-CN-Project.zip` 解压到 **Smithbox 项目文件夹**（含 `project.json` 的那一层），会生成 `.smithbox/Assets/Aliases/*.json`；不需要可不装。
 
 ## 边界与已知事项
 
 - 语言包只覆盖 Smithbox 官方原生支持多语言的资源，不包含游戏本体文本、模型、纹理或 regulation 缓存。
-- 项目级源别名只写入本仓库的 `Assets/Aliases/ER`，不会进入通用语言包；它们单独打在 `Smithbox-3.0.0-zh-CN-Project.zip` 里，也可运行 `python tools/l10n_cli.py deploy` 直接覆盖本机。
+- 项目级源别名只写入本仓库的 `Assets/Aliases/ER`，不会进入通用语言包；它们单独打在 `Smithbox-3.0.0-zh-CN-Project.zip` 里（项目内路径 `.smithbox/Assets/Aliases`），也可配置 `project_root` 后运行 `python tools/l10n_cli.py deploy` 直接写入项目文件夹。
 - 地名、人名和复合别名仍建议按 `reports/exports/Aliases_ER_*.xlsx` 抽样复核。
 - 覆盖率 100% 表示所有应译位置均有不同于英文的译文，不代表逐句语义准确率；准确率评估见 `docs/translation-status.md`。
 
@@ -62,7 +62,7 @@
 
 ```powershell
 Get-FileHash dist\Smithbox-3.0.0-zh-CN-Assets.zip -Algorithm SHA256
-# 5131C315FBE83159E4C99A1852D13B30CF63C93D59C823BF84E11EAE49BC198C
+# 3CF39F8C2040F06468AEEFE56EE33914D10BBAB2955D172498D6420B17E7FBED
 Get-FileHash dist\Smithbox-3.0.0-zh-CN-Project.zip -Algorithm SHA256
-# A55A526DC818A94E3913A11E2A91FCF3ED9DB4C1457F135342F2FD2C865F632E
+# 0936D0B7A24C458563596EF791CBCAC16925361B84CB9347C0C23CA16B169ECF
 ```

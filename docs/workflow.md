@@ -178,7 +178,7 @@ zips 顶层为 `Assets/`，解压覆盖到 Smithbox 安装目录即可。
 | 产物 | 包含 | 校验 |
 |---|---|---|
 | `Smithbox-<版本>-<语言>-Assets.zip` | `OFFICIAL_MULTILANG` 资源 + 语言注册 | 每个条目必须在白名单内，且不得命中排除策略 |
-| `Smithbox-<版本>-<语言>-Project.zip` | `PROJECT_ONLY` 资源（`Aliases/ER`、`PARAM/ER/Graph Annotations`） | 每个条目必须在项目级清单内 |
+| `Smithbox-<版本>-<语言>-Project.zip` | 项目级别名，包内为 `.smithbox/Assets/Aliases/*.json` | 每个条目必须在项目级清单内；解压到项目文件夹 |
 
 项目级包**不含**语言注册与 `Help/FMG/EMEVD/ESD/HAVOK/MSB` 等替换式资源：它只用于本机想要中文别名时叠加覆盖。`dist/SHA256SUMS.txt` 会同时记录两个包的哈希；`work/package/<时间戳>/policy.json` 里的 `project_allowed` 即项目级清单。
 
@@ -208,7 +208,7 @@ python tools/l10n_cli.py alias-apply --xlsx xxx.xlsx  # 回填人工修改
 
 规则：
 
-- 只写 `Assets/Aliases/ER`，属于 `PROJECT_ONLY / NO_RELEASE`，打包白名单不会复制；
+- 只写 `Assets/Aliases/ER`，属于 `PROJECT_ONLY / NO_RELEASE`，打包白名单不会复制；打包时映射为项目读取路径 `.smithbox/Assets/Aliases/*.json`（无 `ER` 层），解压到项目文件夹才生效；配置了 `project_root` 时 `deploy` 也会写到这里，安装目录的英文别名保持不变；
 - 按 `ID + Name/Description` 配对，`ID`、`Tags` 和技术标识符不翻译；
 - `Dummy`、`placeholder`、`Test` 等占位名称直接进入不译清单；
 - 翻译记忆使用 `alias:<文件名>` 分类，先去重再复用官方对照与历史译文；

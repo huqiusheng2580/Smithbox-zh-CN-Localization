@@ -144,9 +144,9 @@ RESOURCE_POLICY = OrderedDict((
     ("PROJECT_ONLY", {
         "label": "项目级覆盖",
         "release": False,
+        # Smithbox 读取项目级别名：<项目>/.smithbox/Assets/Aliases/*.json（不带游戏子目录）。
         "paths": (
-            "Aliases",
-            "PARAM/ER/Graph Annotations",
+            ".smithbox/Assets/Aliases",
         ),
     }),
     ("BASE_REPLACEMENT_ONLY", {
@@ -159,6 +159,7 @@ RESOURCE_POLICY = OrderedDict((
             "ESD",
             "HAVOK",
             "MSB",
+            "PARAM/ER/Graph Annotations",
         ),
     }),
 ))

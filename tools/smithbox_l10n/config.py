@@ -92,6 +92,8 @@ def get_language(value=None):
 
 DEFAULTS = {
     "install_root": DEFAULT_INSTALL,
+    # Smithbox 项目目录（含 project.json 的那一层），项目级别名部署到这里。
+    "project_root": "",
     "model": "hy-mt2-1.8b",
     "base_url": "http://127.0.0.1:1234",
     "timeout": 90,
@@ -99,7 +101,7 @@ DEFAULTS = {
     "max_output_tokens": 1024,
     "shard_size": 50,
     "max_consecutive_failures": 10,
-    "package_version": "1.0.0",
+    "package_version": "3.0.0",
     "language": "zh-CN",
     "target_language": "SimplifiedChinese",
     # 严格索引模式：索引未收录的多词专名不送模型，交人工确认。
