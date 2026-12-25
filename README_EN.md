@@ -12,8 +12,10 @@ An **unofficial** Simplified Chinese localization project for **Smithbox 3.0.0 /
 
 ## Features
 
-- **Complete localization coverage**: UI strings, PARAM annotations, PARAM enums, and PARAM row names
-- **pywebview desktop GUI**: six-page interface (Overview, Version Check, Export, Translate, Package, Settings)
+- **Complete localization coverage**: UI strings, PARAM annotations, PARAM enums, PARAM row names, PARAM categories, plus GPARAM and TAE annotations/enums
+- **pywebview desktop GUI**: seven-page interface (Overview, Version Check, Export, Translate, Package, QA & Index, Settings)
+- **Local term index**: official glossary, translation memory, shipped translations and a hand-maintained term list merge into a local index; exact hits are reused without calling the model, and unknown multi-word proper nouns are skipped until someone adds a term
+- **QA sampling**: round-based sampling without repeats plus a full audit, exported to an XLSX with verdict and suggestion columns that can be imported back
 - **CLI equivalent**: every GUI operation has a matching command-line command
 - **Version diff detection**: fingerprint-based English baseline tracks new/changed/removed entries after Smithbox updates
 - **Translation memory**: translations are cached per target language and source text; restart and resume without mixing languages
@@ -52,11 +54,12 @@ python tools/l10n_app.py
 ```
 
 Six pages:
-- **Overview**: coverage statistics for all four resource types
+- **Overview**: coverage statistics for all resource types
 - **Version Check**: record English baseline, detect changes after Smithbox updates
 - **Export**: export bilingual XLSX/JSON by category; import edited workbooks back
 - **Translate**: call local LM Studio, deduplicate by category, auto-apply translations
-- **Package**: clean mod-only entries, generate language registrations, build zip with SHA256 checksum
+- **Package**: copy only official multi-language resources, clean mod-only entries, generate language registrations, validate zip contents with SHA256 checksum
+- **Project-level aliases**: dedicated workflow for Characters, MapNames, EventFlags, and Parts; results stay local and are never shipped in the generic language pack
 - **Settings**: install path, target language, model parameters, UI language (Chinese / English)
 
 ### Command Line
@@ -67,9 +70,11 @@ python tools/l10n_cli.py baseline                  # record English baseline
 python tools/l10n_cli.py check                     # diff against baseline
 python tools/l10n_cli.py export --category ui      # export bilingual table
 python tools/l10n_cli.py translate --category ui   # translate with local model
-python tools/l10n_cli.py package --version 3.0.0   # build language pack
+python tools/l10n_cli.py package --version 3.0.0   # build both packs (Assets + Project)
 python tools/l10n_cli.py deploy                    # copy to install directory
 ```
+
+`package` writes two archives: `Smithbox-3.0.0-zh-CN-Assets.zip` (official multilanguage resources and language registrations) and `Smithbox-3.0.0-zh-CN-Project.zip` (project-level `Aliases/ER` and `PARAM/ER/Graph Annotations` only). Both are listed in `dist/SHA256SUMS.txt`; install the Project pack only if you want Chinese aliases.
 
 ---
 
@@ -195,6 +200,8 @@ localization-project/
 
 - [Workflow & Tool Guide](docs/workflow.md)
 - [Terminology & Localization Rules](docs/localization-guide.md)
+- [Game Localization Style Guide](docs/localization-style.md)
+- [Architecture & Flowcharts (drawio)](docs/architecture.drawio)
 - [Translation Status & Quality Assessment](docs/translation-status.md)
 - [Official Text Reference](work/main/official_tm.json)
 

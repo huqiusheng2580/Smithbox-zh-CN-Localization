@@ -5,7 +5,7 @@
 
 面向 **Smithbox 3.0.0 / 艾尔登法环（Elden Ring）** 的非官方简体中文资源项目。整合旧版翻译、游戏官方简中文本与本地模型翻译，并保留可复核、可恢复、可持续维护的工作记录。
 
-**[English README](README_EN.md)** | [工作流程](docs/workflow.md) | [术语规范](docs/localization-guide.md)
+**[English README](README_EN.md)** | [工作流程](docs/workflow.md) | [术语规范](docs/localization-guide.md) | [本地化风格](docs/localization-style.md)
 
 > 本项目不是 Smithbox 或游戏官方发布的语言包。语言包文件不进 Git，统一通过 **Releases** 分发；仓库只保留可复用的脚本、文档和术语对照。
 
@@ -14,9 +14,9 @@
 1. 在 **Releases** 下载最新的 `Smithbox-3.0.0-zh-CN-Assets.zip`。
 2. 关闭 Smithbox，备份安装目录原有的 `Assets/`。
 3. 把压缩包里的 `Assets/` 覆盖到 Smithbox 3.0.0 安装目录，选择覆盖同名文件。
-4. 重新启动 Smithbox，检查界面、参数注解、枚举和行名称。
+4. 重新启动 Smithbox，检查界面、参数注解、枚举、行名称、参数分类、GPARAM 与 TAE 注解/枚举。
 
-语言包只包含 `Assets/Localization/Chinese`、`Assets/PARAM/ER` 以及 `Assets/PARAM` 根目录配置，不包含其他游戏数据、模型、纹理或 regulation 缓存。
+语言包只包含官方原生多语言的资源：`Assets/Localization/Chinese`、`Assets/PARAM/ER`、`Assets/PARAM` 根目录配置、`Assets/GPARAM` 与 `Assets/TAE` 的目标语言目录。Aliases、Help、FMG 等替换式资源不会被打包。
 
 ## 当前进度
 
@@ -24,19 +24,25 @@
 
 | 资源 | 可译位置 | 已汉化 | 覆盖率 | 备注 |
 |---|---:|---:|---:|---|
-| 界面 UI | 21,556 | 21,275 | 98.70% | 剩余 281 条多为单词条、缩写与技术名词 |
-| PARAM 注解 | 13,843 | 13,757 | 99.38% | 剩余 86 条为长技术描述 |
-| PARAM 枚举 | 3,572 | 2,591 | 72.54% | 新增 962 条英文 `Descriptions` 待译 |
-| PARAM 行名称 | 113,186 | 113,174 | 99.99% | 剩余 12 条为符号占位 |
-| **合计** | **152,157** | **150,797** | **99.11%** | |
+| 界面 UI | 21,401 | 21,401 | 100.00% | 214 处缩写、快捷键与产品名为不译项 |
+| PARAM 注解 | 13,818 | 13,818 | 100.00% | 25 处 NPC 槽位、QWC/GPARAM ID 为不译项 |
+| PARAM 枚举 | 3,566 | 3,566 | 100.00% | 含 962 条新增英文 `Descriptions` |
+| PARAM 行名称 | 113,118 | 113,118 | 100.00% | 439 处符号与内部标识符为不译项 |
+| PARAM 分类 | 3 | 3 | 100.00% | 通用 / 图形 / 音效 |
+| GPARAM 注解 | 823 | 823 | 100.00% | 27 个注解文件 |
+| GPARAM 枚举 | 9 | 9 | 100.00% | |
+| TAE 注解 | 107 | 107 | 100.00% | |
+| TAE 枚举 | 270 | 270 | 100.00% | 26 处十六进制/RefId 为不译项 |
+| **合计** | **153,115** | **153,115** | **100.00%** | |
 
-口径说明：统计只计入英文侧存在、需要翻译的槽位。另有 371 处行名称属于不译项（`...`、空白、`Item_20_plus` 一类内部标识符），不计入分母；19 个仅中文存在的界面文件没有英文参照，整份保留但不计入统计。
+口径说明：统计只计入英文侧存在、需要翻译的槽位。另有 719 处属于不译项（符号占位、单字母等级、内部标识符、快捷键与产品名），不计入分母；19 个仅中文存在的界面文件没有英文参照，整份保留但不计入统计。
 
-与早期 README 的差异来自两点：一是把 Smithbox 3.0.0 新增的枚举 `Descriptions`（962 条纯英文）纳入统计，枚举覆盖率因此从 99.0% 降到 72.5%；二是把纯符号与内部标识符单独归为「不译项」，不再算作缺失。
+项目级源别名（Characters / MapNames / EventFlags / Parts）单独统计：3,451 个可译位置，已翻译 3,434，不译 17，覆盖率 99.51%；这些文件只用于本机覆盖，不进入通用语言包。
 
 - 行名称官方文本直接匹配 **2,874 个位置**，模型翻译去重后 **24,896 条**，方括号专名定向补译 **548 条**，后续专名词典与去重规则再修正约 **4,900 处**。
 - 2026-12-25 一轮按原文重建：把官方对照中 **9,619 条**可用名称和 **900 余条**补充术语组成翻译表，对 **3,700 个**残留缺陷位置重新按英文原文生成，消除英文残留、重复前缀与模型扩写。
-- 全部 **929 个 JSON** 已重新解析通过。
+- 本轮补齐枚举 981、界面 242、注解 73、行名称 12，以及 GPARAM/TAE 的 1,224 个位置，并统一修正约 **1,490 处**已知术语（Rune→卢恩、Stamina→精力、Spirit Summon→骨灰召唤等）。
+- 全部 **2,061 个 JSON** 已重新解析通过。
 - 详细统计、token 消耗和准确率说明见 [翻译状态与质量评估](docs/translation-status.md)。
 
 ## 本地工具
@@ -46,15 +52,18 @@ python tools/l10n_app.py     # pywebview 桌面工具（推荐）
 python tools/l10n_cli.py status   # 等价的命令行入口
 ```
 
-界面包含概览、版本校验、导出对照、模型翻译、打包发布、设置六个页面，覆盖「新版本比对 → 提取待译 → 翻译回填 → 清洗打包 → 部署验证」全流程。核心能力：
+界面包含概览、版本校验、导出对照、模型翻译、打包发布、抽查与索引、设置七个页面，覆盖「新版本比对 → 提取待译 → 翻译回填 → 抽查校验 → 清洗打包 → 部署验证」全流程。核心能力：
 
 - **多语言界面**：工具本身支持中文 / English，在「设置」中切换；
 - **翻译目标语言**：可选择 22 种 Smithbox Param 语言，独立管理资源目录、提示词和翻译记忆；
 - **版本校验**：只记录英文原文指纹，Smithbox 升级后重新扫描安装目录即可列出新增、改动、删除；
 - **对照导出**：按大分类导出中英对照的 XLSX 与 JSON，也可把改好的表格回填；
+- **术语索引**：官方对照、翻译记忆、已落盘译文与人工词表合并为本地索引，命中直接复用；索引未收录的人名地名等专名在严格模式下跳过，等人工补词条；
+- **抽查校验**：按轮次不重复抽样并跑全量审计，导出带「人工结论 / 建议译文」的 XLSX，改完可一键回填；
 - **翻译记忆**：中文存入 `work/state/tm.json`，其他语言按语言分目录保存，重开会话可续跑且不会串用译文；
-- **打包清洗**：目标语言侧多出、英文侧不存在的 mod 词条在打包时自动剔除，规则固定在代码里可复用；
-- **自动语言注册**：发布与部署自动生成程序界面、PARAM 注解、行导入注册及程序语言显示名称。
+- **打包清洗**：按资源策略白名单复制正式资源，目标语言侧多出、英文侧不存在的 mod 词条在打包时自动剔除，打包后还会校验 ZIP 内容；
+- **项目级别名**：Characters、MapNames、EventFlags、Parts 用独立流程翻译，结果只留在本机，不进入通用语言包；
+- **自动语言注册**：发布与部署自动生成程序界面、PARAM 注解、行导入、GPARAM 注解注册及程序语言显示名称。
 
 详见 [工作流程与工具说明](docs/workflow.md)。
 
@@ -85,11 +94,12 @@ python tools/l10n_cli.py status   # 等价的命令行入口
 │  ├─ l10n_app.py         # pywebview 桌面工具入口
 │  ├─ l10n_cli.py         # 命令行入口
 │  ├─ web/                # 界面（index.html / app.js / style.css）
-│  ├─ smithbox_l10n/      # 核心模块：扫描、基线、导出、翻译、回填、打包
+│  ├─ smithbox_l10n/      # 核心模块：扫描、基线、导出、翻译、回填、抽查、索引、打包
 │  └─ lmstudio_translate.py  # 旧版映射翻译脚本（仍可用）
 ├─ work/
-│  └─ main/
-│     └─ official_tm.json # 官方简中对照表（术语基准）
+│  ├─ main/
+│  │  └─ official_tm.json # 官方简中对照表（术语基准）
+│  └─ index/              # 术语索引与人工词表 glossary.tsv
 ├─ .gitignore
 ├─ .gitattributes
 └─ README.md
@@ -100,6 +110,8 @@ python tools/l10n_cli.py status   # 等价的命令行入口
 ├─ legacy/                # 2.2.6 旧版参考资源
 ├─ reports/               # 待翻译索引、导出对照表
 ├─ work/state/            # 英文基线 baseline.json、翻译记忆 tm.json
+├─ work/index/            # 术语索引 term_index.json、人工词表 glossary.tsv
+├─ reports/qa/            # 抽查工作簿与审计摘要
 ├─ work/translate/        # 每次翻译的 JSONL 与日志
 ├─ work/package/          # 打包临时目录与剔除报告
 ├─ migration-backups/     # 写入前备份
@@ -109,15 +121,23 @@ python tools/l10n_cli.py status   # 等价的命令行入口
 ## 打包与发布
 
 ```powershell
-# 1. 生成语言包（自动清洗 mod 多余词条）
+# 1. 生成语言包（通用包 + 项目级包，自动清洗 mod 多余词条）
 python tools/l10n_cli.py package --version 3.0.0
 
 # 2. 发布到 GitHub Releases（需先 gh auth login）
-gh release create v1.0.0 dist\Smithbox-3.0.0-zh-CN-Assets.zip `
-  --title "v1.0.0 简体中文语言包" --notes "覆盖 Smithbox 3.0.0 的 Assets 目录"
+gh release create v1.1.0 dist\Smithbox-3.0.0-zh-CN-Assets.zip dist\Smithbox-3.0.0-zh-CN-Project.zip `
+  --title "v1.1.0 简体中文语言包" --notes-file docs\release-v1.1.0.md
 ```
 
-产物为 `dist/Smithbox-3.0.0-zh-CN-Assets.zip` 与 `dist/SHA256SUMS.txt`，zip 顶层是 `Assets/`。清洗报告保存在 `work/package/<时间戳>/excluded.json`。
+产物：
+
+| 文件 | 内容 | 用途 |
+|---|---|---|
+| `dist/Smithbox-3.0.0-zh-CN-Assets.zip` | 九类官方原生多语言资源 + 语言注册 | 覆盖安装目录，进通用语言包 |
+| `dist/Smithbox-3.0.0-zh-CN-Project.zip` | `Aliases/ER`、`PARAM/ER/Graph Annotations` | 项目级覆盖，只有想用中文别名时才装 |
+| `dist/SHA256SUMS.txt` | 两个包的 SHA256 | 校验 |
+
+两个 zip 顶层都是 `Assets/`。清洗报告保存在 `work/package/<时间戳>/excluded.json`，项目级清单见同目录 `policy.json` 的 `project_allowed`。
 
 ## 翻译策略
 
@@ -142,6 +162,8 @@ gh release create v1.0.0 dist\Smithbox-3.0.0-zh-CN-Assets.zip `
 - [English README](README_EN.md)
 - [工作流程与工具说明](docs/workflow.md)
 - [术语与本土化规范](docs/localization-guide.md)
+- [游戏本地化风格指南](docs/localization-style.md)
+- [架构与流程图（drawio）](docs/architecture.drawio)
 - [翻译状态与质量评估](docs/translation-status.md)
 - [2026-12-25 会话总结与后续待办](docs/session-2026-12-25.md)
 - [官方简中对照表](work/main/official_tm.json)
