@@ -15,8 +15,9 @@ import webview
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from smithbox_l10n import aliases
 from smithbox_l10n import apply as apply_mod
-from smithbox_l10n import baseline, config, extract, model, package, scan, translate
+from smithbox_l10n import baseline, config, extract, glossary, model, package, qa, scan, translate
 from smithbox_l10n.tasks import TaskBus
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -78,6 +79,8 @@ class Api(object):
                                for files in (item.get("files") or {}).values()),
             },
             "memory": memory,
+            "alias_files": list(aliases.FILES),
+            "index": glossary.stats(roots),
             "task": self._bus.snapshot(),
         }
 
@@ -191,9 +194,11 @@ class Api(object):
 
         return self._start("导出对照表", job)
 
-    def translate(self, categories, limit):
+    def translate(self, categories, limit, index_strict=None):
         roots, cfg = self._roots()
         cats = [c for c in categories if c in model.CATEGORY_ORDER] or list(model.CATEGORY_ORDER)
+        if index_strict is not None:
+            cfg["index_strict"] = bool(index_strict)
 
         def job(ctx):
             return translate.run(
@@ -239,6 +244,70 @@ class Api(object):
                                   ctx.progress(text, current, total))
 
         return self._start("部署到安装目录", job)
+
+    # ------------------------------------------------------------ 抽查 / 索引
+    def qa_export(self, categories, alias_files, rounds, per_group, seed):
+        roots, _ = self._roots()
+        cats = [c for c in categories if c in model.CATEGORY_ORDER] or list(model.CATEGORY_ORDER)
+        names = [name for name in alias_files if name in aliases.FILES] if alias_files else []
+        rounds = int(rounds) if rounds else 5
+        per_group = int(per_group) if per_group else 4
+        seed = int(seed) if seed else None
+
+        def job(ctx):
+            return qa.export(roots, rounds=rounds, per_group=per_group, seed=seed,
+                             categories=cats, alias_files=names,
+                             on_progress=lambda text: ctx.progress(text))
+
+        return self._start("导出抽查工作簿", job)
+
+    def qa_apply(self, path):
+        roots, _ = self._roots()
+
+        def job(ctx):
+            ctx.progress("读取抽查工作簿", 0, 1)
+            return qa.apply_workbook(roots, path)
+
+        return self._start("回填抽查结果", job)
+
+    def index_stats(self):
+        try:
+            roots, _ = self._roots()
+            return {"ok": True, "index": glossary.stats(roots)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def index_build(self):
+        roots, _ = self._roots()
+
+        def job(ctx):
+            ctx.progress("汇总索引来源", 0, 1)
+            payload = glossary.build(roots, on_progress=lambda text: ctx.progress(text))
+            return {"total": payload["total"], "counts": payload["counts"],
+                    "generated": payload["generated"], "path": payload["path"]}
+
+        return self._start("重建术语索引", job)
+
+    def index_missing(self, limit):
+        roots, _ = self._roots()
+
+        def job(ctx):
+            ctx.progress("扫描索引缺失的专名", 0, 1)
+            rows = glossary.missing(roots, limit=int(limit) if limit else 300)
+            return {"rows": rows, "total": len(rows),
+                    "glossary": str(glossary.tsv_path(roots))}
+
+        return self._start("查找未收录专名", job)
+
+    def open_index_folder(self):
+        try:
+            import os
+            target = glossary.index_dir(self._roots()[0])
+            target.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(target))
+            return {"ok": True, "path": str(target)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
     # ------------------------------------------------------------ 任务控制
     def task_state(self):

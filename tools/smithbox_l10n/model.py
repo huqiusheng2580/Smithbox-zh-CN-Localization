@@ -1,12 +1,20 @@
-"""四类资源的结构模型：抽槽位、配对中英、补结构、过滤 mod 多余项。
+"""多语言资源的结构模型：抽槽位、配对中英、补结构、过滤 mod 多余项。
 
-四类资源的落盘形态不同，但都归结为「槽位」：
-  ui         Key -> Entries[i].Text
-  annotation 字段名 -> Name / Description（含参数级 Description）
-  enum       选项 Key + 字段 -> Language=Chinese 的 Text（中英同文件）
-  rownames   行 ID + 槽位序号 -> Entries[i].Entries[j]
+各类资源的落盘形态不同，但都归结为「槽位」：
+  ui               Key -> Entries[i].Text
+  annotation       字段名 -> Name / Description（含参数级 Description）
+  enum             选项 Key + 字段 -> Language=Chinese 的 Text（中英同文件）
+  rownames         行 ID + 槽位序号 -> Entries[i].Entries[j]
+  param_category   分类 Key -> DisplayNames 里目标语言的 Name（中英同文件）
+  gparam_annotation 字段 ID -> Name / Description（含注解级 Name、Description）
+  gparam_enum      同 enum，文件位于 GPARAM/ER/Gparam Enums
+  tae_annotation   事件 ID + 字段名 -> Name / Description
+  tae_enum         同 enum，文件位于 TAE/ER/Enums
 
 槽位键（key）只依赖资源本身，不依赖数组下标，因此版本升级导致顺序变化时仍能配对。
+
+同时也声明打包资源策略：只有官方原生多语言的资源才允许进入通用语言包，
+项目级覆盖与替换式本地化资源即使已经翻译，也只能留在本机，不得混入 Release。
 """
 
 import copy
@@ -39,8 +47,159 @@ CATEGORY_META = OrderedDict((
         "desc": "参数行名称，Param Row Names/<目标语言>/*.json",
         "bilingual": False,
     }),
+    ("param_category", {
+        "label": "PARAM 分类",
+        "desc": "参数分类显示名，Param Categories/*.json（中英同文件）",
+        "bilingual": True,
+    }),
+    ("gparam_annotation", {
+        "label": "GPARAM 注解",
+        "desc": "GPARAM 注解，Gparam Annotations/<目标语言>/*.json",
+        "bilingual": False,
+    }),
+    ("gparam_enum", {
+        "label": "GPARAM 枚举",
+        "desc": "GPARAM 枚举名与选项，Gparam Enums/*.json（中英同文件）",
+        "bilingual": True,
+    }),
+    ("tae_annotation", {
+        "label": "TAE 注解",
+        "desc": "TAE 事件字段注解，TAE/ER/Annotations/<目标语言>/*.json",
+        "bilingual": False,
+    }),
+    ("tae_enum", {
+        "label": "TAE 枚举",
+        "desc": "TAE 枚举名与选项，TAE/ER/Enums/*.json（中英同文件）",
+        "bilingual": True,
+    }),
 ))
 CATEGORY_ORDER = list(CATEGORY_META)
+ENUM_CATEGORIES = ("enum", "gparam_enum", "tae_enum")
+
+# 明确不翻译的技术文本：调试菜单、开关状态、单字母等级、格式名与全大写缩写。
+EXPLICIT_SKIP = {
+    "ui": re.compile(
+        r"^(?:[A-Z][A-Z0-9]{0,13}(?: [A-Z0-9]+)*|[+-][XYZ]|[XYZ]|x\{0\}|"
+        r"\(NPC\)|while|else|switch|struct C)$"
+    ),
+    "enum": re.compile(r"^(?:NPC|L[123]|R[123])$"),
+    "tae_enum": re.compile(r"^\d+\s*:\s*(?:SetBool32_.+|0x[0-9A-Fa-f]+|RefId\d+)$"),
+    "rownames": re.compile(r"^(?:OFF|ON|NPC|[SABCDE]|Debug(?:Menu|Cam)[：:].*)$"),
+    "annotation": re.compile(r"^NPC \[\d+\]$"),
+}
+
+# 精确匹配的不译文本：技术标识、快捷键、占位格式、产品名与链接。
+EXPLICIT_SKIP_TEXTS = {
+    "ui": frozenset((
+        "ESD {0}",
+        "{0} > {1} > ID {2}",
+        "Safe3",
+        "Ctrl+",
+        "Shift+",
+        "Alt+",
+        "SpEffect {0}, {1}",
+        "0x80",
+        "%null%",
+        "<NAME>",
+        "<FIELD>",
+        "assemDataID: {0}",
+        "{0} ID={1} ({2})",
+        "{0} ID",
+        "OpenGL",
+        "Smithbox",
+        "vawser",
+        "{0} x{1}",
+        "SpeedTree",
+        "LUT {0}",
+        "https://soulsmodding.com/doku.php?id=smithbox",
+        "https://github.com/vawser/Smithbox",
+    )),
+    "annotation": frozenset((
+        "QWC ID",
+        "GPARAM ID",
+    )),
+}
+
+RESOURCE_POLICY = OrderedDict((
+    ("OFFICIAL_MULTILANG", {
+        "label": "官方原生多语言",
+        "release": True,
+        "paths": (
+            "Localization/Languages.json",
+            "Localization/English/System-Languages.json",
+            "Localization/{folder}",
+            "PARAM/Annotation Languages.json",
+            "PARAM/ER/Row Import Languages.json",
+            "PARAM/ER/Param Annotations/{folder}",
+            "PARAM/ER/Param Enums",
+            "PARAM/ER/Param Row Names/{folder}",
+            "PARAM/ER/Param Categories",
+            "GPARAM/Annotation Languages.json",
+            "GPARAM/ER/Gparam Annotations/{folder}",
+            "GPARAM/ER/Gparam Enums",
+            "TAE/ER/Annotations/{folder}",
+            "TAE/ER/Enums",
+        ),
+    }),
+    ("PROJECT_ONLY", {
+        "label": "项目级覆盖",
+        "release": False,
+        "paths": (
+            "Aliases",
+            "PARAM/ER/Graph Annotations",
+        ),
+    }),
+    ("BASE_REPLACEMENT_ONLY", {
+        "label": "替换式本地化",
+        "release": False,
+        "paths": (
+            "Help",
+            "FMG",
+            "EMEVD",
+            "ESD",
+            "HAVOK",
+            "MSB",
+        ),
+    }),
+))
+
+
+def release_paths(language):
+    """返回可进入通用 Release 的相对路径。
+
+    ``{folder}`` 会替换成目标语言的资源目录名；英文的公共注册文件单独保留。
+    """
+    folder = language["folder"]
+    result = []
+    for policy in RESOURCE_POLICY.values():
+        if not policy["release"]:
+            continue
+        result.extend(pattern.format(folder=folder) for pattern in policy["paths"])
+    return result
+
+
+def excluded_paths():
+    """返回禁止进入通用 Release 的相对路径（项目级与替换式资源）。"""
+    result = []
+    for policy in RESOURCE_POLICY.values():
+        if policy["release"]:
+            continue
+        result.extend(policy["paths"])
+    return result
+
+
+def project_paths(language=None):
+    """返回项目级资源（PROJECT_ONLY）的相对路径，用于单独打成项目级包。
+
+    这类资源没有官方多语言节点，只能覆盖本机工作区，因此与通用语言包分开发布。
+    """
+    folder = (language or {}).get("folder", "")
+    result = []
+    for name, policy in RESOURCE_POLICY.items():
+        if name != "PROJECT_ONLY":
+            continue
+        result.extend(pattern.format(folder=folder) for pattern in policy["paths"])
+    return result
 
 
 def en_hash(text):
@@ -58,20 +217,59 @@ def _ui_slots(doc):
     return slots
 
 
-def _ann_slots(doc):
+def _named_slots(doc, id_key, top_props, sep=":"):
     slots = OrderedDict()
-    if "Description" in doc:
-        slots["@description"] = {"ptr": ["Description"], "text": doc.get("Description") or ""}
+    for prop in top_props:
+        if prop in doc:
+            slots["@" + prop.lower()] = {"ptr": [prop], "text": doc.get(prop) or ""}
     for index, field in enumerate(doc.get("Fields") or []):
-        name = field.get("Field")
+        name = field.get(id_key)
         if not name:
             continue
         for prop in ("Name", "Description"):
             if prop in field:
-                slots["f:%s:%s" % (name, prop)] = {
+                slots["f%s%s%s%s" % (sep, name, sep, prop)] = {
                     "ptr": ["Fields", index, prop],
                     "text": field.get(prop) or "",
                 }
+    return slots
+
+
+def _ann_slots(doc):
+    # PARAM 注解的顶层 Name 是参数标识符，不翻译，只处理参数级 Description。
+    return _named_slots(doc, "Field", ("Description",))
+
+
+def _gpa_slots(doc):
+    # GPARAM 注解的顶层 Name 是显示名，需要翻译；字段 ID 可能包含冒号，用竖线分隔。
+    return _named_slots(doc, "ID", ("Name", "Description"), sep="|")
+
+
+def _pc_slots(doc, language):
+    slots = OrderedDict()
+    for index, block in enumerate(doc.get("DisplayNames") or []):
+        if block.get("Language") == language:
+            slots["@name"] = {"ptr": ["DisplayNames", index, "Name"], "text": block.get("Name") or ""}
+            break
+    return slots
+
+
+def _tae_slots(doc):
+    slots = OrderedDict()
+    for event_index, event in enumerate(doc.get("Events") or []):
+        event_id = event.get("ID")
+        if event_id is None:
+            continue
+        for field_index, field in enumerate(event.get("Fields") or []):
+            name = field.get("Field")
+            if not name:
+                continue
+            for prop in ("Name", "Description"):
+                if prop in field:
+                    slots["e:%s:%s:%s" % (event_id, name, prop)] = {
+                        "ptr": ["Events", event_index, "Fields", field_index, prop],
+                        "text": field.get(prop) or "",
+                    }
     return slots
 
 
@@ -107,20 +305,32 @@ def _rn_slots(doc):
 
 
 def target_slots(category, doc, target_language="Chinese"):
-    if category == "enum":
+    if category in ENUM_CATEGORIES:
         return _enum_slots(doc, target_language)
     if category == "annotation":
         return _ann_slots(doc)
+    if category == "gparam_annotation":
+        return _gpa_slots(doc)
+    if category == "param_category":
+        return _pc_slots(doc, target_language)
+    if category == "tae_annotation":
+        return _tae_slots(doc)
     if category == "rownames":
         return _rn_slots(doc)
     return _ui_slots(doc)
 
 
 def en_slots(category, doc):
-    if category == "enum":
+    if category in ENUM_CATEGORIES:
         return _enum_slots(doc, "English")
     if category == "annotation":
         return _ann_slots(doc)
+    if category == "gparam_annotation":
+        return _gpa_slots(doc)
+    if category == "param_category":
+        return _pc_slots(doc, "English")
+    if category == "tae_annotation":
+        return _tae_slots(doc)
     if category == "rownames":
         return _rn_slots(doc)
     return _ui_slots(doc)
@@ -153,6 +363,15 @@ def collect(category, zh_doc, en_doc, target_language="Chinese"):
         else:
             unit["orphan"] = True
         units.append(unit)
+    pattern = EXPLICIT_SKIP.get(category)
+    texts = EXPLICIT_SKIP_TEXTS.get(category, ())
+    if pattern or texts:
+        for unit in units:
+            if unit.get("extra") or unit.get("orphan"):
+                continue
+            source = (unit["en"] or "").strip()
+            if (pattern and pattern.match(source)) or source in texts:
+                unit["skip"] = True
     return units
 
 
@@ -161,6 +380,8 @@ def unit_status(unit):
         return "extra"
     if unit.get("orphan"):
         return "orphan"
+    if unit.get("skip"):
+        return "skip"
     source = (unit["en"] or "").strip()
     target = (unit["zh"] or "").strip()
     if not source:
@@ -209,7 +430,46 @@ def set_text(category, doc, key, text, target_language="Chinese"):
         doc["Fields"][index][prop] = text
         return True
 
-    if category == "enum":
+    if category == "gparam_annotation":
+        if key in ("@name", "@description"):
+            doc["Name" if key == "@name" else "Description"] = text
+            return True
+        parts = key.split("|", 2)
+        if len(parts) != 3:
+            return False
+        _, name, prop = parts
+        index = _find_index(doc.get("Fields"), "ID", name)
+        if index < 0:
+            return False
+        doc["Fields"][index][prop] = text
+        return True
+
+    if category == "param_category":
+        if key != "@name":
+            return False
+        for block in doc.get("DisplayNames") or []:
+            if block.get("Language") == target_language:
+                block["Name"] = text
+                return True
+        return False
+
+    if category == "tae_annotation":
+        parts = key.split(":", 3)
+        if len(parts) != 4:
+            return False
+        _, event_id, name, prop = parts
+        event_id = int(event_id) if event_id.lstrip("-").isdigit() else event_id
+        event_index = _find_index(doc.get("Events"), "ID", event_id)
+        if event_index < 0:
+            return False
+        fields = doc["Events"][event_index].get("Fields") or []
+        field_index = _find_index(fields, "Field", name)
+        if field_index < 0:
+            return False
+        fields[field_index][prop] = text
+        return True
+
+    if category in ENUM_CATEGORIES:
         if key == "@name":
             for block in doc.get("Names") or []:
                 if block.get("Language") == target_language:
@@ -289,7 +549,66 @@ def normalize(category, zh_doc, en_doc, target_language="Chinese"):
                         added += 1
         return added
 
-    if category == "enum":
+    if category == "gparam_annotation":
+        for prop in ("Name", "Description"):
+            if prop in en_doc and prop not in zh_doc:
+                zh_doc[prop] = en_doc.get(prop) or ""
+                added += 1
+        fields = zh_doc.setdefault("Fields", [])
+        existing = {field.get("ID") for field in fields}
+        for field in en_doc.get("Fields") or []:
+            name = field.get("ID")
+            if name and name not in existing:
+                fields.append(copy.deepcopy(field))
+                existing.add(name)
+                added += 1
+            elif name:
+                index = _find_index(fields, "ID", name)
+                for prop in ("Name", "Description"):
+                    if prop in field and prop not in fields[index]:
+                        fields[index][prop] = field.get(prop) or ""
+                        added += 1
+        return added
+
+    if category == "param_category":
+        blocks = zh_doc.setdefault("DisplayNames", [])
+        if not any(block.get("Language") == target_language for block in blocks):
+            source = ""
+            for block in en_doc.get("DisplayNames") or []:
+                if block.get("Language") == "English":
+                    source = block.get("Name") or ""
+                    break
+            blocks.append({"Language": target_language, "Name": source})
+            added += 1
+        return added
+
+    if category == "tae_annotation":
+        events = zh_doc.setdefault("Events", [])
+        existing = {event.get("ID"): event for event in events}
+        for source_event in en_doc.get("Events") or []:
+            event_id = source_event.get("ID")
+            if event_id not in existing:
+                events.append(copy.deepcopy(source_event))
+                existing[event_id] = events[-1]
+                added += 1
+                continue
+            target_event = existing[event_id]
+            target_fields = target_event.setdefault("Fields", [])
+            by_name = {field.get("Field"): field for field in target_fields}
+            for field in source_event.get("Fields") or []:
+                name = field.get("Field")
+                if name not in by_name:
+                    target_fields.append(copy.deepcopy(field))
+                    by_name[name] = target_fields[-1]
+                    added += 1
+                else:
+                    for prop in ("Name", "Description"):
+                        if prop in field and prop not in by_name[name]:
+                            by_name[name][prop] = field.get(prop) or ""
+                            added += 1
+        return added
+
+    if category in ENUM_CATEGORIES:
         if not any(block.get("Language") == target_language for block in zh_doc.get("Names") or []):
             zh_doc.setdefault("Names", []).append({"Language": target_language, "Text": ""})
             added += 1
@@ -358,7 +677,36 @@ def filter_extra(category, zh_doc, en_doc):
         zh_doc["Fields"] = kept
         return removed
 
-    if category == "enum":
+    if category == "gparam_annotation":
+        allowed = {field.get("ID") for field in en_doc.get("Fields") or []}
+        kept = [field for field in zh_doc.get("Fields") or [] if field.get("ID") in allowed]
+        removed = len(zh_doc.get("Fields") or []) - len(kept)
+        zh_doc["Fields"] = kept
+        return removed
+
+    if category == "param_category":
+        # DisplayNames 是多语言注册表，其它语言节点必须保留，不做条目级清洗。
+        return 0
+
+    if category == "tae_annotation":
+        allowed = {}
+        for event in en_doc.get("Events") or []:
+            allowed[event.get("ID")] = {field.get("Field") for field in event.get("Fields") or []}
+        kept = []
+        for event in zh_doc.get("Events") or []:
+            event_id = event.get("ID")
+            if event_id not in allowed:
+                removed += 1
+                continue
+            fields = event.get("Fields") or []
+            kept_fields = [field for field in fields if field.get("Field") in allowed[event_id]]
+            removed += len(fields) - len(kept_fields)
+            event["Fields"] = kept_fields
+            kept.append(event)
+        zh_doc["Events"] = kept
+        return removed
+
+    if category in ENUM_CATEGORIES:
         allowed = {option.get("Key") for option in en_doc.get("Options") or []}
         kept = [option for option in zh_doc.get("Options") or [] if option.get("Key") in allowed]
         removed = len(zh_doc.get("Options") or []) - len(kept)

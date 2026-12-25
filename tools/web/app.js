@@ -7,6 +7,7 @@
   const state = {
     config: null,
     categories: [],
+    aliasFiles: [],
     stats: null,
     memory: null,
     baseline: null,
@@ -14,6 +15,7 @@
     activeAction: null,
     task: null,
     importPath: "",
+    qaPath: "",
   };
 
   const PAGE_KEYS = {
@@ -22,6 +24,7 @@
     export: "export",
     translate: "translate",
     package: "package",
+    qa: "qa",
     settings: "settings",
   };
 
@@ -277,6 +280,86 @@
     (result.registrations || []).forEach(function (item) {
       box.appendChild(h("p", { class: "muted", text: item.path + " → " + item.key }));
     });
+    const project = result.project;
+    box.appendChild(h("div", { class: "kv", style: "margin-top:12px" }, [
+      h("dt", { text: t("package.project") }),
+      h("dd", {}, project
+        ? [h("span", { class: "path", text: project.zip, onclick: function () { call("open_path", project.zip); } }),
+           h("span", { class: "muted", text: " · " + money(project.files) + " " + t("package.files").toLowerCase() + " · " + project.size_mb + " MB" })]
+        : [h("span", { class: "muted", text: t("package.projectNone") })]),
+      h("dt", { text: t("package.projectSha") }),
+      h("dd", { style: "font-family:Consolas,monospace;font-size:11.5px", text: project ? project.sha256 : "-" }),
+    ]));
+  }
+
+  // ------------------------------------------------------------ QA / Index
+  function renderQa(result) {
+    const box = $("qa-result");
+    box.innerHTML = "";
+    $("qa-hint").textContent = t("qa.samples") + " " + money(result.samples);
+    box.appendChild(h("div", { class: "kv" }, [
+      h("dt", { text: t("qa.samples") }), h("dd", { text: money(result.samples) + " / " + money(result.rounds) + " × " + money(result.per_group) }),
+      h("dt", { text: t("qa.audit") }), h("dd", { text: money(result.scanned) + " (" + t("qa.flagged") + " " + money(result.flagged) + ")" }),
+      h("dt", { text: t("qa.rules") }), h("dd", { text: Object.keys(result.rules || {}).length ? Object.keys(result.rules).map(function (key) { return key + " " + money(result.rules[key]); }).join("、") : "-" }),
+      h("dt", { text: t("qa.workbook") }), h("dd", {}, [h("span", { class: "path", text: result.xlsx, onclick: function () { call("open_path", result.xlsx); } })]),
+    ]));
+    const pool = result.pool || [];
+    if (pool.length) {
+      box.appendChild(h("p", { class: "muted", style: "margin-top:12px", text: t("qa.pool") }));
+      const table = h("table", { class: "table" }, [
+        h("thead", {}, [h("tr", {}, [t("table.category"), t("table.total"), t("qa.samples")].map(function (name, index) {
+          return h("th", { class: index ? "num" : "", text: name });
+        }))]),
+        h("tbody", {}, pool.map(function (item) {
+          return h("tr", {}, [
+            h("td", { class: "file", text: item.label }),
+            h("td", { class: "num", text: money(item.total) }),
+            h("td", { class: "num", text: money(item.sampled) }),
+          ]);
+        })),
+      ]);
+      box.appendChild(h("div", { class: "table-wrap", style: "margin-top:6px" }, [table]));
+    }
+  }
+
+  function renderIndex(data) {
+    const node = $("index-stats");
+    if (!data) {
+      node.textContent = t("qa.indexEmpty");
+      return;
+    }
+    if (!data.exists) {
+      node.textContent = t("qa.indexEmpty") + "；glossary.tsv " + money(data.glossary || 0) + " 条";
+      return;
+    }
+    const counts = data.counts || {};
+    const parts = Object.keys(counts).map(function (key) { return key + " " + money(counts[key]); });
+    node.textContent = t("qa.total") + " " + money(data.total) + "（" + parts.join("、") + "）；"
+      + (data.generated || "").replace("T", " ")
+      + "；glossary.tsv " + money(data.glossary || 0) + " 条";
+  }
+
+  function renderIndexMissing(result) {
+    const box = $("index-missing-box");
+    box.innerHTML = "";
+    const rows = (result && result.rows) || [];
+    if (!rows.length) {
+      box.appendChild(h("p", { class: "muted", text: t("qa.indexMissingEmpty") }));
+      return;
+    }
+    box.appendChild(h("p", { class: "muted", text: t("qa.indexMissingHint") + "（" + money(result.total) + "）" }));
+    const table = h("table", { class: "table" }, [
+      h("thead", {}, [h("tr", {}, [t("qa.term"), t("qa.where")].map(function (name) {
+        return h("th", { text: name });
+      }))]),
+      h("tbody", {}, rows.slice(0, 120).map(function (row) {
+        return h("tr", {}, [
+          h("td", { class: "file", text: row.en }),
+          h("td", { text: row.file + " · " + row.key }),
+        ]);
+      })),
+    ]);
+    box.appendChild(h("div", { class: "table-wrap", style: "margin-top:6px" }, [table]));
   }
 
   // ------------------------------------------------------------ Task Console
@@ -332,6 +415,18 @@
       } else if (action === "import") {
         toast("Imported " + money(task.result.written) + " entries");
         loadStatus();
+      } else if (action === "qa") {
+        renderQa(task.result);
+        toast("QA workbook exported");
+      } else if (action === "qaApply") {
+        toast("Imported " + money(task.result.written) + " suggestions");
+        loadStatus();
+      } else if (action === "indexBuild") {
+        renderIndex(task.result);
+        toast("Index rebuilt: " + money(task.result.total) + " entries");
+      } else if (action === "indexMissing") {
+        renderIndexMissing(task.result);
+        toast("Missing names: " + money(task.result.total));
       }
     }
     if (task.status === "error") {
@@ -345,7 +440,8 @@
   }
 
   function setBusy(busy) {
-    ["btn-baseline", "btn-check", "btn-export", "btn-translate", "btn-package", "btn-deploy", "btn-import"].forEach(function (id) {
+    ["btn-baseline", "btn-check", "btn-export", "btn-translate", "btn-package", "btn-deploy", "btn-import",
+      "btn-qa-export", "btn-qa-apply", "btn-index-build", "btn-index-missing"].forEach(function (id) {
       const node = $(id);
       if (node) node.disabled = busy;
     });
@@ -394,6 +490,19 @@
       const input = h("input", { type: "checkbox", value: category.id });
       input.checked = true;
       const chip = h("label", { class: "chip is-on" }, [input, h("span", { text: category.label })]);
+      input.addEventListener("change", function () {
+        chip.classList.toggle("is-on", input.checked);
+      });
+      container.appendChild(chip);
+    });
+  }
+
+  function buildAliasChips(container) {
+    container.innerHTML = "";
+    (state.aliasFiles || []).forEach(function (name) {
+      const input = h("input", { type: "checkbox", value: name });
+      input.checked = true;
+      const chip = h("label", { class: "chip is-on" }, [input, h("span", { text: name })]);
       input.addEventListener("change", function () {
         chip.classList.toggle("is-on", input.checked);
       });
@@ -465,7 +574,8 @@
       const limit = $("translate-limit").value;
       $("translate-hint").textContent = "Running…";
       clear($("translate-result"), "Building translation plan…");
-      call("translate", categories, limit ? parseInt(limit, 10) : null).then(function (result) {
+      call("translate", categories, limit ? parseInt(limit, 10) : null,
+        $("translate-index-strict").checked).then(function (result) {
         if (result && result.ok) toast("Translation started");
       });
     });
@@ -545,6 +655,58 @@
       });
     });
 
+    $("btn-qa-export").addEventListener("click", function () {
+      state.activeAction = "qa";
+      const categories = selectedChips($("qa-cats"));
+      const names = selectedChips($("qa-aliases"));
+      const rounds = parseInt($("qa-rounds").value, 10) || 5;
+      const perGroup = parseInt($("qa-per-group").value, 10) || 4;
+      const seed = parseInt($("qa-seed").value, 10) || null;
+      $("qa-hint").textContent = "Sampling…";
+      clear($("qa-result"), "Sampling and auditing…");
+      call("qa_export", categories, names, rounds, perGroup, seed).then(function (result) {
+        if (result && result.ok) toast("QA export started");
+      });
+    });
+
+    $("btn-qa-pick").addEventListener("click", function () {
+      call("pick_file").then(function (result) {
+        if (result && result.path) {
+          state.qaPath = result.path;
+          $("qa-path").value = result.path;
+        }
+      });
+    });
+
+    $("btn-qa-apply").addEventListener("click", function () {
+      if (!state.qaPath) { toast(t("toast.needFile"), true); return; }
+      state.activeAction = "qaApply";
+      call("qa_apply", state.qaPath).then(function (result) {
+        if (result && result.ok) toast("Import started");
+      });
+    });
+
+    $("btn-index-build").addEventListener("click", function () {
+      state.activeAction = "indexBuild";
+      call("index_build").then(function (result) {
+        if (result && result.ok) toast("Index rebuild started");
+      });
+    });
+
+    $("btn-index-missing").addEventListener("click", function () {
+      state.activeAction = "indexMissing";
+      clear($("index-missing-box"), "Scanning…");
+      call("index_missing", 300).then(function (result) {
+        if (result && result.ok) toast("Scan started");
+      });
+    });
+
+    $("btn-index-open").addEventListener("click", function () {
+      call("open_index_folder").then(function (result) {
+        if (result && !result.ok) toast(result.error || "Open failed", true);
+      });
+    });
+
     $("console-toggle").addEventListener("click", function () {
       const consoleNode = $("console");
       const collapsed = consoleNode.classList.toggle("is-collapsed");
@@ -562,6 +724,7 @@
       }
       state.config = result.config;
       state.categories = result.categories;
+      state.aliasFiles = result.alias_files || [];
       state.memory = result.memory;
       state.baseline = result.baseline;
       state.paths = { assets: result.assets, install: result.install };
@@ -579,6 +742,9 @@
       }
       buildChips($("export-cats"));
       buildChips($("translate-cats"));
+      buildChips($("qa-cats"));
+      buildAliasChips($("qa-aliases"));
+      renderIndex(result.index);
       const select = $("import-category");
       select.innerHTML = "";
       state.categories.forEach(function (category) {

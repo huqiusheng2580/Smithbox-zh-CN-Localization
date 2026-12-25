@@ -20,7 +20,8 @@
       <button class="nav-item" data-page="export"><span data-i18n="nav.export">导出对照</span><em>03</em></button>
       <button class="nav-item" data-page="translate"><span data-i18n="nav.translate">模型翻译</span><em>04</em></button>
       <button class="nav-item" data-page="package"><span data-i18n="nav.package">打包发布</span><em>05</em></button>
-      <button class="nav-item" data-page="settings"><span data-i18n="nav.settings">设置</span><em>06</em></button>
+      <button class="nav-item" data-page="qa"><span data-i18n="nav.qa">抽查与索引</span><em>06</em></button>
+      <button class="nav-item" data-page="settings"><span data-i18n="nav.settings">设置</span><em>07</em></button>
     </nav>
     <div class="sidebar-foot">
       <div class="foot-row"><span data-i18n="sidebar.baseline">英文基线</span><b id="foot-baseline">--</b></div>
@@ -128,6 +129,12 @@
               <button class="btn btn-primary" id="btn-translate" data-i18n="translate.start">开始翻译</button>
               <button class="btn btn-danger" id="btn-stop" data-i18n="translate.stop">停止</button>
             </div>
+            <div class="row-wrap" style="margin-top:10px">
+              <label class="switch">
+                <input type="checkbox" id="translate-index-strict" checked />
+                <span data-i18n="translate.indexStrict">索引优先：未收录的专名跳过，等人工补词条</span>
+              </label>
+            </div>
           </div>
         </div>
         <div class="panel">
@@ -152,6 +159,50 @@
         <div class="panel">
           <div class="panel-head"><h2 data-i18n="package.result">打包结果</h2><p id="package-hint" data-i18n="package.notRun">尚未打包</p></div>
           <div class="panel-body" id="package-result"><p class="muted" data-i18n="package.noResult">尚无产物。</p></div>
+        </div>
+      </section>
+
+      <!-- 抽查与索引 -->
+      <section class="page" id="page-qa">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="qa.panelTitle">随机抽查</h2>
+            <p data-i18n="qa.panelDesc">按轮次不重复抽样，同时跑全量审计，导出 XLSX 供人工判定；在「人工结论」标记、把修正写进「建议译文」后可直接回填。</p>
+          </div>
+          <div class="panel-body">
+            <div class="field-group" id="qa-cats"></div>
+            <div class="field-group" id="qa-aliases" style="margin-top:10px"></div>
+            <div class="row-wrap" style="margin-top:14px">
+              <label class="field"><span data-i18n="qa.rounds">轮次</span><input id="qa-rounds" class="input" type="number" min="1" value="5" /></label>
+              <label class="field"><span data-i18n="qa.perGroup">每轮每组</span><input id="qa-per-group" class="input" type="number" min="1" value="4" /></label>
+              <label class="field"><span data-i18n="qa.seed">随机种子</span><input id="qa-seed" class="input" data-i18n-placeholder="qa.seedHint" placeholder="留空使用默认值" /></label>
+              <button class="btn btn-primary" id="btn-qa-export" data-i18n="qa.export">导出抽查工作簿</button>
+            </div>
+            <div class="row-wrap" style="margin-top:10px">
+              <input id="qa-path" class="input grow" data-i18n-placeholder="qa.pickWorkbook" placeholder="选择填写好的抽查工作簿" readonly />
+              <button class="btn" id="btn-qa-pick" data-i18n="qa.pick">选择工作簿</button>
+              <button class="btn" id="btn-qa-apply" data-i18n="qa.apply">回填校验结果</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 data-i18n="qa.result">抽查结果</h2><p id="qa-hint" data-i18n="qa.notRun">尚未抽查</p></div>
+          <div class="panel-body" id="qa-result"><p class="muted" data-i18n="qa.noResult">尚无结果。</p></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2 data-i18n="qa.indexTitle">术语索引库</h2>
+            <p data-i18n="qa.indexDesc">索引命中直接复用，不再请求模型；索引未收录的多词专名按严格模式跳过，补充到 glossary.tsv 后重建即可。</p>
+          </div>
+          <div class="panel-body">
+            <p class="muted" id="index-stats" data-i18n="qa.indexEmpty">索引尚未建立</p>
+            <div class="row-wrap" style="margin-top:12px">
+              <button class="btn btn-primary" id="btn-index-build" data-i18n="qa.indexBuild">重建索引</button>
+              <button class="btn" id="btn-index-missing" data-i18n="qa.indexMissing">查找未收录专名</button>
+              <button class="btn btn-ghost" id="btn-index-open" data-i18n="qa.indexOpen">打开词表目录</button>
+            </div>
+            <div id="index-missing-box" style="margin-top:14px"></div>
+          </div>
         </div>
       </section>
 

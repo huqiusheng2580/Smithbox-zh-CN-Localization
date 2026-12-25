@@ -102,6 +102,10 @@ DEFAULTS = {
     "package_version": "1.0.0",
     "language": "zh-CN",
     "target_language": "SimplifiedChinese",
+    # 严格索引模式：索引未收录的多词专名不送模型，交人工确认。
+    "index_strict": True,
+    "qa_rounds": 5,
+    "qa_per_group": 4,
 }
 
 
@@ -132,7 +136,7 @@ def save_config(patch):
 
 
 class Roots(object):
-    """集中解析四类资源的中英文路径。"""
+    """集中解析各类资源的中英文路径。"""
 
     def __init__(self, config=None):
         self.config = config or load_config()
@@ -150,6 +154,11 @@ class Roots(object):
             "annotation": self.assets / "PARAM" / "ER" / "Param Annotations" / folder,
             "enum": self.assets / "PARAM" / "ER" / "Param Enums",
             "rownames": self.assets / "PARAM" / "ER" / "Param Row Names" / folder,
+            "param_category": self.assets / "PARAM" / "ER" / "Param Categories",
+            "gparam_annotation": self.assets / "GPARAM" / "ER" / "Gparam Annotations" / folder,
+            "gparam_enum": self.assets / "GPARAM" / "ER" / "Gparam Enums",
+            "tae_annotation": self.assets / "TAE" / "ER" / "Annotations" / folder,
+            "tae_enum": self.assets / "TAE" / "ER" / "Enums",
         }[category]
 
     def en_dir(self, category):
@@ -158,6 +167,11 @@ class Roots(object):
             "annotation": self.install_assets / "PARAM" / "ER" / "Param Annotations" / "English",
             "enum": self.install_assets / "PARAM" / "ER" / "Param Enums",
             "rownames": self.install_assets / "PARAM" / "ER" / "Param Row Names" / "English",
+            "param_category": self.install_assets / "PARAM" / "ER" / "Param Categories",
+            "gparam_annotation": self.install_assets / "GPARAM" / "ER" / "Gparam Annotations" / "English",
+            "gparam_enum": self.install_assets / "GPARAM" / "ER" / "Gparam Enums",
+            "tae_annotation": self.install_assets / "TAE" / "ER" / "Annotations" / "English",
+            "tae_enum": self.install_assets / "TAE" / "ER" / "Enums",
         }[category]
 
     # 运行产物

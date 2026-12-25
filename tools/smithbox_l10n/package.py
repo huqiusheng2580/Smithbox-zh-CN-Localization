@@ -1,9 +1,18 @@
-"""打包语言包：剔除 mod 新增词条后生成 zip 与 SHA256。
+"""打包语言包：按资源策略筛选正式资源、剔除 mod 新增词条后生成 zip 与 SHA256。
 
-清洗规则（写死在 model.filter_extra 里，可复用于任何版本）：
+一次打包产出两个包：
+
+  * 通用语言包 ``Smithbox-<版本>-<语言>-Assets.zip``：只含 ``OFFICIAL_MULTILANG`` 资源；
+  * 项目级翻译包 ``Smithbox-<版本>-<语言>-Project.zip``：只含 ``PROJECT_ONLY`` 资源
+    （``Aliases``、``PARAM/ER/Graph Annotations``），供本机覆盖，不混入通用包。
+
+打包规则：
   * 中文侧存在、英文侧不存在的条目 / 字段 / 选项 / 行 ID 一律剔除；
   * 行名称里英文为空、中文有值的槽位视为 mod 追加，清空；
-  * 英文侧完全没有对应文件时（例如仅中文存在的界面文件）不做处理，整份保留。
+  * 英文侧完全没有对应文件时（例如仅中文存在的界面文件）不做处理，整份保留；
+  * 压缩完成后逐个检查 ZIP 条目，命中排除策略或不在对应清单内直接判定失败。
+
+白名单与排除清单统一定义在 ``model.RESOURCE_POLICY``，避免只标记分类却仍被复制进包。
 """
 
 import hashlib
@@ -45,14 +54,19 @@ def _registration_doc(roots, staging_assets, relative, collection):
 
 def _upsert_registration(roots, staging_assets, relative, collection, entry):
     target, doc, meta = _registration_doc(roots, staging_assets, relative, collection)
-    items = [
-        item for item in doc[collection]
-        if item.get("Key") != entry["Key"] and item.get("Folder") != entry.get("Folder")
-    ]
+    key = entry.get("Key")
+    folder = entry.get("Folder")
+
+    def same(item):
+        if key is not None and item.get("Key") == key:
+            return True
+        return folder is not None and item.get("Folder") == folder
+
+    items = [item for item in doc[collection] if not same(item)]
     items.append(entry)
     doc[collection] = items
     jsonio.save(target, doc, meta)
-    return {"path": relative, "key": entry["Key"], "folder": entry.get("Folder")}
+    return {"path": relative, "key": key, "folder": folder}
 
 
 def _upsert_language_text(roots, staging_assets, folder, key, text):
@@ -66,7 +80,7 @@ def _upsert_language_text(roots, staging_assets, folder, key, text):
 
 
 def register_languages(roots, staging_assets):
-    """保留现有注册，生成目标语言的界面、注解和行导入选项。"""
+    """保留现有注册，生成目标语言的界面、注解、行导入和 GPARAM 选项。"""
     language = roots.language
     param_entry = {
         "Key": language["param_key"],
@@ -79,6 +93,12 @@ def register_languages(roots, staging_assets):
         ),
         _upsert_registration(
             roots, staging_assets, "PARAM/ER/Row Import Languages.json", "Options", dict(param_entry)
+        ),
+        _upsert_registration(
+            roots, staging_assets, "GPARAM/Annotation Languages.json", "Languages", {
+                "Name": language["name"],
+                "Folder": language["folder"],
+            }
         ),
         _upsert_registration(
             roots, staging_assets, "Localization/Languages.json", "Languages", {
@@ -97,6 +117,72 @@ def register_languages(roots, staging_assets):
             roots, staging_assets, language["folder"], language["system_key"], language["native_name"]
         ))
     return generated
+
+
+def release_resources(roots):
+    """返回 (允许进入 Release 的相对路径, 禁止进入 Release 的相对路径)。"""
+    return model.release_paths(roots.language), model.excluded_paths()
+
+
+def project_resources(roots):
+    """返回项目级包应包含的相对路径（Aliases、Graph Annotations 等）。"""
+    return model.project_paths(roots.language)
+
+
+def _copy_paths(roots, staging, relatives, on_progress=None, label="资源"):
+    copied = []
+    for relative in relatives:
+        source = roots.assets / relative
+        if source.is_file():
+            target = staging / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(str(source), str(target))
+            copied.append(relative)
+        elif source.is_dir():
+            shutil.copytree(str(source), str(staging / relative), dirs_exist_ok=True)
+            copied.append(relative + "/")
+        elif on_progress:
+            on_progress("未找到%s，已跳过：%s" % (label, relative))
+    return copied
+
+
+def _copy_release_resources(roots, staging, on_progress=None):
+    """按白名单复制正式资源，未列入白名单的目录不会被带入 staging。"""
+    allowed, _ = release_resources(roots)
+    return _copy_paths(roots, staging, allowed, on_progress, label="正式资源")
+
+
+def _archive_violations(names, roots):
+    """检查 zip 内每个文件是否都在白名单内，且没有命中排除策略。"""
+    allowed, forbidden = release_resources(roots)
+    allowed_prefixes = ["Assets/" + path.rstrip("/") for path in allowed]
+    forbidden_prefixes = ["Assets/" + path.rstrip("/") for path in forbidden]
+    violations = []
+    for name in names:
+        entry = name.replace("\\", "/")
+        if not entry.startswith("Assets/"):
+            violations.append({"path": entry, "reason": "不在 Assets/ 下"})
+            continue
+        if any(entry == prefix or entry.startswith(prefix + "/") for prefix in forbidden_prefixes):
+            violations.append({"path": entry, "reason": "命中排除策略"})
+            continue
+        if not any(entry == prefix or entry.startswith(prefix + "/") for prefix in allowed_prefixes):
+            violations.append({"path": entry, "reason": "不在白名单内"})
+    return violations
+
+
+def _project_violations(names, roots):
+    """项目级包只允许出现 PROJECT_ONLY 清单内的文件。"""
+    prefixes = ["Assets/" + path.rstrip("/") for path in project_resources(roots)]
+    violations = []
+    for name in names:
+        entry = name.replace("\\", "/")
+        if not entry.startswith("Assets/"):
+            violations.append({"path": entry, "reason": "不在 Assets/ 下"})
+            continue
+        if not any(entry == prefix or entry.startswith(prefix + "/") for prefix in prefixes):
+            violations.append({"path": entry, "reason": "不在项目级清单内"})
+    return violations
 
 
 def clean(roots, staging_assets, on_progress=None):
@@ -137,6 +223,56 @@ def clean(roots, staging_assets, on_progress=None):
     return report
 
 
+def build_project(roots, version=None, work_dir=None, on_progress=None):
+    """单独打包项目级资源（别名、Graph 注解）；没有可打包内容时返回 None。"""
+    version = version or "dev"
+    if work_dir is None:
+        work_dir = roots.work / "package" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    staging = work_dir / "Project" / "Assets"
+    if staging.exists():
+        shutil.rmtree(str(staging))
+    staging.mkdir(parents=True, exist_ok=True)
+
+    if on_progress:
+        on_progress("按资源策略复制项目级资源")
+    copied = _copy_paths(roots, staging, project_resources(roots), on_progress,
+                         label="项目级资源")
+    if not copied:
+        if on_progress:
+            on_progress("没有项目级资源，跳过项目级翻译包")
+        return None
+
+    roots.dist.mkdir(parents=True, exist_ok=True)
+    zip_path = roots.dist / ("Smithbox-%s-%s-Project.zip" % (version, roots.language["code"]))
+    if zip_path.exists():
+        zip_path.unlink()
+    if on_progress:
+        on_progress("压缩项目级翻译包")
+    with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in sorted(staging.rglob("*")):
+            if path.is_file():
+                archive.write(str(path), str(path.relative_to(staging.parent)))
+
+    with zipfile.ZipFile(str(zip_path)) as archive:
+        names = archive.namelist()
+    violations = _project_violations(names, roots)
+    if violations:
+        zip_path.unlink()
+        raise RuntimeError("项目级翻译包校验失败：违规 %d 个；首个违规：%s" % (
+            len(violations), violations[0]))
+
+    return {
+        "zip": str(zip_path),
+        "name": zip_path.name,
+        "sha256": _sha256(zip_path),
+        "files": len(names),
+        "size_mb": round(zip_path.stat().st_size / 1024.0 / 1024.0, 2),
+        "copied": copied,
+        "staging": str(staging),
+        "policy": {"allowed": project_resources(roots), "verified": True},
+    }
+
+
 def build(roots, version=None, on_progress=None):
     version = version or "dev"
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -147,8 +283,8 @@ def build(roots, version=None, on_progress=None):
     work_dir.mkdir(parents=True, exist_ok=True)
 
     if on_progress:
-        on_progress("复制 Assets 到临时目录")
-    shutil.copytree(str(roots.assets), str(staging))
+        on_progress("按资源策略复制正式资源")
+    copied = _copy_release_resources(roots, staging, on_progress=on_progress)
 
     report = clean(roots, staging, on_progress=on_progress)
     jsonio.write_json(work_dir / "excluded.json", report)
@@ -156,6 +292,14 @@ def build(roots, version=None, on_progress=None):
     if on_progress:
         on_progress("生成 %s 语言注册项" % roots.language["label"])
     registrations = register_languages(roots, staging)
+
+    allowed, excluded = release_resources(roots)
+    jsonio.write_json(work_dir / "policy.json", {
+        "allowed": allowed,
+        "excluded": excluded,
+        "project_allowed": project_resources(roots),
+        "copied": copied,
+    })
 
     if on_progress:
         on_progress("压缩语言包")
@@ -168,12 +312,31 @@ def build(roots, version=None, on_progress=None):
             if path.is_file():
                 archive.write(str(path), str(path.relative_to(staging.parent)))
 
-    digest = _sha256(zip_path)
-    checksum_path = roots.dist / "SHA256SUMS.txt"
-    checksum_path.write_text("%s  %s\n" % (digest, zip_path.name), encoding="utf-8")
-
     with zipfile.ZipFile(str(zip_path)) as archive:
-        file_count = len(archive.namelist())
+        names = archive.namelist()
+
+    violations = _archive_violations(names, roots)
+    missing = [
+        item["path"] for item in registrations
+        if "Assets/" + item["path"] not in names
+    ]
+    if violations or missing:
+        zip_path.unlink()
+        raise RuntimeError("语言包内容校验失败：违规 %d 个，缺失注册 %d 个；首个违规：%s" % (
+            len(violations), len(missing),
+            (violations or missing)[0],
+        ))
+
+    digest = _sha256(zip_path)
+    project = build_project(roots, version=version, work_dir=work_dir, on_progress=on_progress)
+
+    checksum_path = roots.dist / "SHA256SUMS.txt"
+    lines = ["%s  %s\n" % (digest, zip_path.name)]
+    if project:
+        lines.append("%s  %s\n" % (project["sha256"], project["name"]))
+    checksum_path.write_text("".join(lines), encoding="utf-8")
+
+    file_count = len(names)
 
     return {
         "zip": str(zip_path),
@@ -181,10 +344,17 @@ def build(roots, version=None, on_progress=None):
         "checksum_file": str(checksum_path),
         "files": file_count,
         "size_mb": round(zip_path.stat().st_size / 1024.0 / 1024.0, 2),
+        "project": project,
         "excluded": report,
         "registrations": registrations,
         "target_language": roots.language["id"],
         "staging": str(staging),
+        "policy": {
+            "allowed": allowed,
+            "excluded": excluded,
+            "copied": copied,
+            "verified": True,
+        },
     }
 
 

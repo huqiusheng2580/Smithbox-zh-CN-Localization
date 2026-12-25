@@ -10,7 +10,7 @@ from collections import OrderedDict
 from datetime import datetime
 
 from . import apply as apply_mod
-from . import jsonio, llm, model, scan
+from . import glossary, jsonio, llm, model, scan
 
 USAGE_KEYS = ("prompt_tokens", "completion_tokens")
 
@@ -61,11 +61,18 @@ def memory_summary(roots):
     return result
 
 
-def build_plan(roots, category, memory, official, on_progress=None):
-    """返回 (可复用译文映射, 待译原文 OrderedDict[原文] = 出现次数)。"""
+def build_plan(roots, category, memory, official, on_progress=None, index=None,
+               strict=False, missed=None):
+    """返回 (可复用译文映射, 待译原文 OrderedDict[原文] = 出现次数, 索引命中数)。
+
+    原文先查翻译记忆与官方对照，再查本地索引；严格模式下，索引未收录的多词专名
+    不送模型，直接记入 ``missed``，等人工补词条后再翻。
+    """
     mapping = OrderedDict()
     todo = OrderedDict()
     local = memory.get(category) or {}
+    terms = (index or {}).get("terms") or {}
+    hits = 0
     for name, zh_path, en_path, units, zh_absent in scan.iter_units(roots, category):
         if on_progress:
             on_progress("检查 %s" % name)
@@ -83,8 +90,17 @@ def build_plan(roots, category, memory, official, on_progress=None):
             if fallback and usable(source, fallback, category):
                 mapping[source] = fallback
                 continue
+            indexed = glossary.lookup(terms, source)
+            if indexed and usable(source, indexed, category):
+                mapping[source] = indexed
+                hits += 1
+                continue
+            if strict and glossary.is_proper_noun(source):
+                if missed is not None:
+                    missed.append(source)
+                continue
             todo[source] = todo.get(source, 0) + 1
-    return mapping, todo
+    return mapping, todo, hits
 
 
 def _append(path, record):
@@ -97,11 +113,17 @@ def run_category(roots, category, config, limit=None, on_progress=None, should_s
     label = model.CATEGORY_META[category]["label"]
     memory = load_tm(roots)
     official = official_map(roots)
+    index = glossary.load(roots)
+    strict = bool(config.get("index_strict", True))
+    missed = []
 
     if on_progress:
-        on_progress("建立翻译计划（读取翻译记忆）", 0, 0)
-    mapping, todo = build_plan(roots, category, memory["categories"], official,
-                               on_progress=lambda text: on_progress(text, 0, 0) if on_progress else None)
+        on_progress("建立翻译计划（读取翻译记忆与索引）", 0, 0)
+    mapping, todo, index_hits = build_plan(
+        roots, category, memory["categories"], official,
+        on_progress=lambda text: on_progress(text, 0, 0) if on_progress else None,
+        index=index, strict=strict, missed=missed,
+    )
 
     items = list(todo.items())
     if limit:
@@ -116,13 +138,23 @@ def run_category(roots, category, config, limit=None, on_progress=None, should_s
         "generated": stamp,
         "pending_sources": len(todo),
         "reused_sources": len(mapping),
+        "index_hits": index_hits,
+        "index_skipped": len(missed),
+        "index_strict": strict,
         "planned": len(items),
     })
+    if missed:
+        # 索引缺失的专名单独落盘，补进 glossary.tsv 后可直接重跑。
+        glossary.index_dir(roots).mkdir(parents=True, exist_ok=True)
+        with (glossary.index_dir(roots) / "misses.jsonl").open("a", encoding="utf-8") as handle:
+            for source in missed:
+                handle.write(json.dumps({"category": category, "source": source,
+                                         "reason": "索引未收录的专名"}, ensure_ascii=False) + "\n")
 
     client = llm.Client(
         config["base_url"], config["model"], timeout=int(config["timeout"]),
         max_output_tokens=int(config["max_output_tokens"]), chunk_chars=int(config["chunk_chars"]),
-        language=roots.language,
+        language=roots.language, glossary=index.get("terms") or {},
     )
     usage = {key: 0 for key in USAGE_KEYS}
     skipped = []
@@ -132,12 +164,12 @@ def run_category(roots, category, config, limit=None, on_progress=None, should_s
     failures = 0
     total = len(items)
 
-    for index, (source, occurrences) in enumerate(items, 1):
+    for position, (source, occurrences) in enumerate(items, 1):
         if should_stop and should_stop():
             stopped = True
             break
         if on_progress:
-            on_progress("翻译 %d/%d" % (index, total), index, total)
+            on_progress("翻译 %d/%d" % (position, total), position, total)
         try:
             target, piece_usage, review = client.translate(source, category)
         except llm.FatalError:
@@ -148,7 +180,7 @@ def run_category(roots, category, config, limit=None, on_progress=None, should_s
             failures += 1
             if failures >= int(config["max_consecutive_failures"]):
                 if on_progress:
-                    on_progress("连续失败 %d 条，已暂停" % failures, index, total)
+                    on_progress("连续失败 %d 条，已暂停" % failures, position, total)
                 break
             continue
         failures = 0
@@ -193,6 +225,9 @@ def run_category(roots, category, config, limit=None, on_progress=None, should_s
         "skipped_total": len(skipped),
         "review_flag": reviewed,
         "reused": len(mapping) - translated,
+        "index_hits": index_hits,
+        "index_skipped": len(missed),
+        "index_missing": missed[:50],
         "stopped": stopped,
         "usage": usage,
         "applied": applied,

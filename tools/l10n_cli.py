@@ -8,6 +8,8 @@
   python tools/l10n_cli.py translate --category ui --limit 100
   python tools/l10n_cli.py apply --category ui --xlsx reports/exports/xxx.xlsx
   python tools/l10n_cli.py package --version 1.0.0
+  python tools/l10n_cli.py alias-status --file Characters
+  python tools/l10n_cli.py alias-translate --file Characters --file MapNames
 """
 
 import argparse
@@ -17,8 +19,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from smithbox_l10n import aliases
 from smithbox_l10n import apply as apply_mod
-from smithbox_l10n import baseline, config, extract, model, package, scan, translate
+from smithbox_l10n import baseline, config, extract, glossary, model, package, qa, scan, translate
 
 
 def build_roots(args):
@@ -115,6 +118,8 @@ def cmd_export(args):
 def cmd_translate(args):
     roots, cfg = build_roots(args)
     categories = categories_from(args)
+    if getattr(args, "no_index_strict", False):
+        cfg["index_strict"] = False
 
     def progress(text, current=0, total=0):
         if total:
@@ -150,6 +155,13 @@ def cmd_package(args):
     print("语言包：%s" % result["zip"])
     print("文件数：%d，体积：%.2f MB" % (result["files"], result["size_mb"]))
     print("SHA256：%s" % result["sha256"])
+    project = result.get("project")
+    if project:
+        print("项目级翻译包：%s" % project["zip"])
+        print("  文件数：%d，体积：%.2f MB" % (project["files"], project["size_mb"]))
+        print("  SHA256：%s" % project["sha256"])
+    else:
+        print("项目级翻译包：未生成（没有项目级资源）")
     print("剔除 mod 多余项：%d（涉及 %d 个文件）" % (
         result["excluded"]["total_removed"], result["excluded"]["files_touched"]))
     print("目标语言：%s；已生成 %d 个语言注册/显示项" % (
@@ -164,6 +176,92 @@ def cmd_deploy(args):
     return 0
 
 
+def cmd_alias_status(args):
+    roots, _ = build_roots(args)
+    report = aliases.summarize(roots, args.file)
+    print("%-12s %8s %8s %8s %8s %8s %s" % ("文件", "可译", "已翻译", "待翻译", "不译", "多余", "覆盖率"))
+    print("-" * 72)
+    for name in aliases.file_names(args.file):
+        item = report["files"][name]
+        print("%-12s %8d %8d %8d %8d %8d %6.2f%%" % (
+            name, item["total"], item["done"], item["missing"],
+            item["skip"], item["extra"], item["coverage"]))
+    print("-" * 72)
+    print("%-12s %8d %8d %8d %8d %8d %6.2f%%" % (
+        "合计", report["total"], report["done"], report["missing"],
+        report["skip"], report["extra"], report["coverage"]))
+    return 0
+
+
+def cmd_alias_export(args):
+    roots, _ = build_roots(args)
+    result = aliases.export(roots, args.file, only_missing=args.todo)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_alias_translate(args):
+    roots, cfg = build_roots(args)
+
+    def progress(text, current=0, total=0):
+        if total:
+            print("[%d/%d] %s" % (current, total, text))
+        else:
+            print("· " + text)
+
+    results = aliases.translate(roots, args.file, cfg, limit=args.limit, on_progress=progress)
+    for item in results:
+        print("%s：计划 %d，翻译 %d，复用 %d，跳过 %d" % (
+            item["file"], item["planned"], item["translated"],
+            item["reused"], item["skipped_total"]))
+        if item["applied"]:
+            print("   回填 %d 个位置" % item["applied"]["written"])
+    return 0
+
+
+def cmd_alias_apply(args):
+    roots, _ = build_roots(args)
+    results = aliases.apply_workbook(roots, args.xlsx, on_progress=lambda text: print("· " + text))
+    for item in results:
+        print("写入 %d 个位置，失败 %d 条" % (item["written"], len(item["failed"])))
+    return 0
+
+
+def cmd_qa(args):
+    roots, _ = build_roots(args)
+    summary = qa.export(
+        roots, rounds=args.rounds, per_group=args.per_group, seed=args.seed,
+        categories=args.category, alias_files=args.alias, audit_limit=args.limit,
+        on_progress=lambda text: print("· " + text),
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_qa_apply(args):
+    roots, _ = build_roots(args)
+    result = qa.apply_workbook(roots, args.xlsx)
+    print("读取 %d 条建议译文，写入 %d 条，涉及 %d 个文件，失败 %d 条" % (
+        result["records"], result["written"], result["files"], len(result["failed"])))
+    return 0
+
+
+def cmd_index(args):
+    roots, _ = build_roots(args)
+    if args.missing:
+        rows = glossary.missing(roots, categories=args.category, alias_files=args.alias,
+                                limit=args.limit)
+        for row in rows:
+            print("[%s] %s | %s\n  EN: %s" % (row["category"], row["file"], row["key"], row["en"]))
+        print("共 %d 条未收录专名；补充到 %s 后重建索引。" % (len(rows), glossary.tsv_path(roots)))
+        return 0
+    payload = glossary.build(roots, on_progress=lambda text: print("· " + text))
+    print("索引：%s" % payload["path"])
+    print("条目 %d（%s）" % (payload["total"], "、".join(
+        "%s %d" % (key, value) for key, value in payload["counts"].items())))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Smithbox 本地化工具")
     parser.add_argument("--install", help="覆盖 Smithbox 安装目录")
@@ -171,7 +269,7 @@ def main(argv=None):
                         help="覆盖翻译目标语言（默认读取 .l10n.json）")
     subparsers = parser.add_subparsers(dest="command")
 
-    subparsers.add_parser("status", help="查看四类资源覆盖率").set_defaults(func=cmd_status)
+    subparsers.add_parser("status", help="查看各类资源覆盖率").set_defaults(func=cmd_status)
 
     subparsers.add_parser("baseline", help="记录当前英文侧基线").set_defaults(func=cmd_baseline)
 
@@ -187,6 +285,8 @@ def main(argv=None):
     translate_cmd = subparsers.add_parser("translate", help="调用本地模型翻译")
     translate_cmd.add_argument("--category", default="all", choices=["all"] + list(model.CATEGORY_ORDER))
     translate_cmd.add_argument("--limit", type=int, default=None, help="每个分类最多处理多少条唯一原文")
+    translate_cmd.add_argument("--no-index-strict", action="store_true",
+                               help="关闭严格索引：索引未收录的专名也交给模型翻译")
     translate_cmd.set_defaults(func=cmd_translate)
 
     apply_cmd = subparsers.add_parser("apply", help="把编辑过的对照表写回资源")
@@ -199,6 +299,45 @@ def main(argv=None):
     package_cmd.set_defaults(func=cmd_package)
 
     subparsers.add_parser("deploy", help="把工作副本覆盖到安装目录").set_defaults(func=cmd_deploy)
+
+    alias_status = subparsers.add_parser("alias-status", help="查看项目级别名翻译进度")
+    alias_status.add_argument("--file", action="append", choices=list(aliases.FILES),
+                              help="只处理指定别名文件，可重复")
+    alias_status.set_defaults(func=cmd_alias_status)
+
+    alias_export = subparsers.add_parser("alias-export", help="导出项目级别名对照表")
+    alias_export.add_argument("--file", action="append", choices=list(aliases.FILES))
+    alias_export.add_argument("--todo", action="store_true", help="只导出待翻译条目")
+    alias_export.set_defaults(func=cmd_alias_export)
+
+    alias_translate = subparsers.add_parser("alias-translate", help="翻译项目级别名")
+    alias_translate.add_argument("--file", action="append", choices=list(aliases.FILES))
+    alias_translate.add_argument("--limit", type=int, default=None, help="每个文件最多处理多少条唯一原文")
+    alias_translate.set_defaults(func=cmd_alias_translate)
+
+    alias_apply = subparsers.add_parser("alias-apply", help="把编辑过的别名对照表写回项目")
+    alias_apply.add_argument("--xlsx", required=True)
+    alias_apply.set_defaults(func=cmd_alias_apply)
+
+    qa_cmd = subparsers.add_parser("qa", help="随机抽查并导出人工校验工作簿")
+    qa_cmd.add_argument("--rounds", type=int, default=5, help="抽查轮次（轮次之间不重复）")
+    qa_cmd.add_argument("--per-group", type=int, default=4, help="每轮每组抽多少条")
+    qa_cmd.add_argument("--seed", type=int, default=None, help="固定随机种子，便于复现同一批样本")
+    qa_cmd.add_argument("--category", action="append", choices=list(model.CATEGORY_ORDER))
+    qa_cmd.add_argument("--alias", action="append", choices=list(aliases.FILES))
+    qa_cmd.add_argument("--limit", type=int, default=200, help="自动审计每类最多导出多少条")
+    qa_cmd.set_defaults(func=cmd_qa)
+
+    qa_apply = subparsers.add_parser("qa-apply", help="回填抽查工作簿里的建议译文")
+    qa_apply.add_argument("--xlsx", required=True)
+    qa_apply.set_defaults(func=cmd_qa_apply)
+
+    index_cmd = subparsers.add_parser("index", help="重建本地术语索引或列出未收录专名")
+    index_cmd.add_argument("--missing", action="store_true", help="只列出索引未收录的专名")
+    index_cmd.add_argument("--limit", type=int, default=300)
+    index_cmd.add_argument("--category", action="append", choices=list(model.CATEGORY_ORDER))
+    index_cmd.add_argument("--alias", action="append", choices=list(aliases.FILES))
+    index_cmd.set_defaults(func=cmd_index)
 
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
