@@ -2,8 +2,8 @@
 
 发布日期：2026-12-25
 对应程序：Smithbox 3.0.0 / 艾尔登法环（Elden Ring）
-语言包文件：`Smithbox-3.0.0-zh-CN-Assets.zip`（SHA256 `3cf39f8c2040f06468aeefe56ee33914d10bbab2955d172498d6420b17e7fbed`）
-项目级翻译包：`Smithbox-3.0.0-zh-CN-Project.zip`（SHA256 `0936d0b7a24c458563596ef791cbcac16925361b84cb9347c0c23ca16b169ecf`）
+语言包文件：`Smithbox-3.0.0-zh-CN-Assets.zip`（SHA256 `6f39c05e4c401210c0d2905b0ed1c8417a905849a5cbe206a265e2ceb12288d3`）
+项目级翻译包：`Smithbox-3.0.0-zh-CN-Project.zip`（SHA256 `f32d8e2fd60ba328f60127fd2fa14a58a500fcdba3039b5bfd4ffc43e96cca1e`）
 
 ## 新增
 
